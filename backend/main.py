@@ -33,6 +33,8 @@ app = FastAPI(title="CampusFind", lifespan=lifespan)
 
 @app.middleware("http")
 async def protect(request: Request, call_next):
+    if request.url.path == "/health" and request.method == "GET":
+        return await call_next(request)
     password = os.getenv("STAFF_PASSWORD")
     if password:
         expected = "Basic " + base64.b64encode(("staff:" + password).encode()).decode()
@@ -153,7 +155,9 @@ def upload(file: UploadFile):
                 "PNG",
                 "WEBP",
             ):
-                raise ValueError("Choose a JPEG, PNG or WebP below 24 megapixels.")
+                raise ValueError(
+                    "Choose a JPEG, PNG or WebP at least 64 pixels wide and tall, below 24 megapixels."
+                )
             return dict(path=v.save(im))
     except (OSError, UnidentifiedImageError, Image.DecompressionBombError):
         raise ValueError("Choose a readable JPEG, PNG or WebP.")

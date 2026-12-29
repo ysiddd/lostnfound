@@ -1,6 +1,6 @@
 import json
 import logging
-import threading
+import os
 import time
 
 from . import db as d
@@ -73,7 +73,6 @@ def reports():
 
 
 jobs = {}
-lock = threading.Lock()
 
 
 def scan(key, path, zone, clue="", finder="Staff", language="", ocr=False, seed=None):
@@ -141,9 +140,11 @@ def scan(key, path, zone, clue="", finder="Staff", language="", ocr=False, seed=
                         "[]",
                     ),
                 )
+        if status == "unclaimed" and not seed:
+            refresh_lost()
         jobs[key] = dict(done=True, source=source)
     except Exception:
-        logging.exception("Scan failed")
+        logging.getLogger(__name__).exception("Scan failed")
         jobs[key] = dict(
             error="Could not process this image. Try a clearer JPEG or check the local models."
         )
@@ -174,6 +175,16 @@ def verify(key, index, answer):
     return result
 
 
+def refresh_lost():
+    for row in rows(
+        "SELECT code,summary,zone,embedding FROM lost_reports WHERE status='open'"
+    ):
+        _, results = match.search(row["summary"], row["zone"], row["embedding"])
+        write(
+            "UPDATE lost_reports SET matches=? WHERE code=?", dump(results), row["code"]
+        )
+
+
 def handover(key, proof=""):
     with d.db() as c:
         c.execute("BEGIN IMMEDIATE")
@@ -201,6 +212,8 @@ def handover(key, proof=""):
             "UPDATE found_reports SET status='returned',audit=? WHERE code=?",
             (dump(audit), key),
         )
+    if r["status"] == "unclaimed":
+        refresh_lost()
     return audit
 
 
@@ -211,7 +224,7 @@ def bootstrap():
         raise RuntimeError("Model changed. Use a separate DATA_DIR for this encoder.")
     if not existing:
         write("INSERT INTO config VALUES('model',?)", v.variant)
-    if rows("SELECT id FROM students LIMIT 1") or d.os.getenv("SEED_DEMO", "1") != "1":
+    if rows("SELECT id FROM students LIMIT 1") or os.getenv("SEED_DEMO", "1") != "1":
         return
     students = [
         ("Aarav Shah", "7B", "mr"),

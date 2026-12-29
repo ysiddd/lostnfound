@@ -45,6 +45,65 @@ def fields(p):
     )
 
 
+def private_questions(facts, local):
+    # Give only the winning item's answers to the question writer. Restrict its
+    # choice to neutral prompts so it cannot echo a private value in the UI.
+    templates = {
+        "base": "What should we look for on the underside? Describe it in detail.",
+        "cap": "Describe the detail inside the cap or lid.",
+        "back": "What identifying detail is on the back?",
+        "inside": "What unusual detail or object is inside?",
+        "accessory": "Which accessory goes with it? Describe its colour and type.",
+        "other": "Describe the first private detail you registered.",
+    }
+
+    def location(f):
+        words = tokens(f)
+        for kind, clues in [
+            ("base", {"underneath", "base", "bottom", "underside"}),
+            ("cap", {"cap", "lid"}),
+            ("back", {"back"}),
+            ("inside", {"lining", "inside", "pocket"}),
+            ("accessory", {"spoon", "case", "ruler", "bookmark", "straw"}),
+        ]:
+            if words & clues:
+                return kind
+        return "other"
+
+    choices = [location(f) for f in facts]
+    if not local and ai.live():
+        q = ai.chat(
+            "Private questions",
+            "Choose one neutral question type per answer in order. Use other when no location or accessory can be inferred. Answers: "
+            + dump(facts),
+            ai.obj(kinds=ai.arr({"type": "string", "enum": list(templates)})),
+        )
+        if q:
+            for i, k in enumerate(q.get("kinds", [])[: len(facts)]):
+                if choices[i] == "other" and k in templates:
+                    choices[i] = k
+    return [
+        templates[k]
+        if i == 0 or k != "other"
+        else "Describe the second private detail you registered."
+        for i, k in enumerate(choices)
+    ]
+
+
+def school_prior(found, usual, wing):
+    # A configurable school timetable would replace this modest IST prior.
+    ist = time.gmtime(time.time() + 19800)
+    active = (found == zones[4] and 12 <= ist.tm_hour < 14) or (
+        found == zones[7] and ist.tm_hour in (7, 8, 14, 15, 16)
+    )
+    base = max(context(found, usual), 0.8 * context(found, wing))
+    return (
+        min(1, base + 0.08)
+        if active and usual == found
+        else base * (0.92 if active else 1)
+    )
+
+
 def score(query, embedding, zone, clue="", local=False, stage=lambda x: None):
     start = time.monotonic()
     visual = v.index.search(embedding)
@@ -63,7 +122,11 @@ def score(query, embedding, zone, clue="", local=False, stage=lambda x: None):
             query["label"] + " " + parsed.get("name_or_class", "") + " " + clue,
             p["label"],
         )
-        if tokens(row["name"].split()[0]) & tokens(words):
+        if tokens(row["name"].split()[0]) & tokens(words) or (
+            row["grade"].lower() in tokens(words)
+            and row["roll"] in tokens(words)
+            and "roll" in tokens(words)
+        ):
             ocr = 1
         attr = sum(
             weight * overlap(words, p[k])
@@ -74,7 +137,7 @@ def score(query, embedding, zone, clue="", local=False, stage=lambda x: None):
                 ("brand", 0.16),
             ]
         )
-        prior = max(context(zone, row["zone"]), 0.8 * context(zone, row["wing"]))
+        prior = school_prior(zone, row["zone"], row["wing"])
         sim = max(0, min(1, visual[key]))
         total = 0.58 * sim + 0.2 * ocr + 0.17 * attr + 0.05 * prior
         candidates.append(
@@ -116,19 +179,22 @@ def score(query, embedding, zone, clue="", local=False, stage=lambda x: None):
     veto = False
     if candidates and not local and ai.live():
         evidence = [
-            {k: z for k, z in c.items() if k not in ("explanation", "questions", "rrf")}
+            {
+                k: z
+                for k, z in c.items()
+                if k not in ("explanation", "questions", "rrf", "facts")
+            }
             for c in candidates
         ]
         answer = ai.chat(
             "Adjudication",
-            "Compare the found data to candidates. Pick the strongest item code even if uncertain. Score 0 to 1. Reject ambiguous or unregistered objects. Explain in one short sentence without private facts. Write two questions in facts order asking about each private detail without revealing answers. Data: "
+            "Compare the found data to candidates. Pick the strongest item code even if uncertain. Score 0 to 1. Reject ambiguous or unregistered objects. Explain in one short sentence without private facts. Data: "
             + dump([fields(query), parsed, zone, evidence]),
             ai.obj(
                 item=ai.S,
                 score=ai.N,
                 is_confident_match=ai.B,
                 explanation=ai.S,
-                questions=ai.arr(ai.S),
             ),
         )
         if answer:
@@ -144,9 +210,6 @@ def score(query, embedding, zone, clue="", local=False, stage=lambda x: None):
                     norm(f) in norm(answer["explanation"]) for f in winner["facts"]
                 ):
                     winner["explanation"] = answer["explanation"]
-                for i, q in enumerate(answer["questions"][:2]):
-                    if not any(tokens(q) & tokens(f) for f in winner["facts"]):
-                        winner["questions"][i] = q
                 candidates.sort(key=lambda x: -x["score"])
                 veto |= winner != candidates[0]
     if not candidates:
@@ -166,6 +229,26 @@ def score(query, embedding, zone, clue="", local=False, stage=lambda x: None):
         start,
         ("Hold" if ok else "Unclaimed") + f" · margin {gap:.3f}",
     )
+    if ok and len(candidates) > 1:
+        second = candidates[1]
+        # Two near-identical views with no meaningful label or mark advantage
+        # require human review even if a cloud model prefers one by a wide margin.
+        if (
+            second["visual"] > 0.84
+            and abs(second["visual"] - c["visual"]) < 0.045
+            and c["ocr"] - second["ocr"] < 0.25
+            and c["attributes"] - second["attributes"] < 0.16
+        ):
+            ok = False
+            trace(
+                "Twin check",
+                "Evidence gate",
+                time.monotonic(),
+                "Ambiguous pair · unclaimed",
+            )
+    if ok:
+        stage("Preparing private questions")
+        c["questions"] = private_questions(c["facts"], local)
     return candidates, ok
 
 
@@ -183,6 +266,11 @@ def grade(question, fact, reply):
             rationale=ai.S,
         ),
     )
+    if result and norm(reply) and norm(reply) == norm(fact):
+        result = {
+            "verdict": "VERIFIED",
+            "rationale": "The complete registered phrase matches.",
+        }
     if result and result.get("verdict") in (
         "VERIFIED",
         "NEEDS_SECOND_CHECK",
@@ -207,9 +295,9 @@ def grade(question, fact, reply):
     )
 
 
-def search(english, zone):
+def search(english, zone, existing=None):
     start = time.monotonic()
-    emb = v.text("a photo of " + english)
+    emb = v.text("a photo of " + english) if existing is None else v.vec(existing)
     results = []
     for r in rows(
         "SELECT code,embedding,profile,zone FROM found_reports WHERE status='unclaimed'"
@@ -224,5 +312,6 @@ def search(english, zone):
                     score=sim + 0.11 * info + 0.012 * context(zone, r["zone"]),
                 )
             )
-    trace("Lost photo search", v.variant, start)
+    if existing is None:
+        trace("Lost photo search", v.variant, start)
     return emb, sorted(results, key=lambda r: -r["score"])[:5]

@@ -111,7 +111,26 @@ def image(path):
     )
 
 
-categories = ["water bottle", "backpack", "lunch box", "notebook", "calculator", "pencil case", "sweater", "basketball", "eyeglasses", "ID card", "geometry box", "umbrella", "watch", "keys", "shoes", "book", "blazer", "headphones"]
+categories = [
+    "water bottle",
+    "backpack",
+    "lunch box",
+    "notebook",
+    "calculator",
+    "pencil case",
+    "sweater",
+    "basketball",
+    "eyeglasses",
+    "ID card",
+    "geometry box",
+    "umbrella",
+    "watch",
+    "keys",
+    "shoes",
+    "book",
+    "blazer",
+    "headphones",
+]
 
 
 @lru_cache

@@ -100,7 +100,8 @@ def chat(cap, prompt, schema, path=None, key=None):
                 "json_schema": {"name": "campus", "schema": schema, "strict": True},
             },
             temperature=0,
-            max_tokens=3200 if path else 1200,
+            max_tokens=3200 if path else 1800,
+            **({} if path else {"reasoning_effort": "none"}),
             request_options={"max_retries": 0},
         )
         return json.loads(res.choices[0].message.content)

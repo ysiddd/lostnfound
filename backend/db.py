@@ -27,7 +27,19 @@ zones = [
 langs = dict(
     zip(
         ["hi", "mr", "kn", "ta", "te", "bn", "gu", "ml", "pa", "od", "en"],
-        ["Hindi", "Marathi", "Kannada", "Tamil", "Telugu", "Bengali", "Gujarati", "Malayalam", "Punjabi", "Odia", "English"],
+        [
+            "Hindi",
+            "Marathi",
+            "Kannada",
+            "Tamil",
+            "Telugu",
+            "Bengali",
+            "Gujarati",
+            "Malayalam",
+            "Punjabi",
+            "Odia",
+            "English",
+        ],
     )
 )
 
