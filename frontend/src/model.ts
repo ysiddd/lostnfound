@@ -1,9 +1,23 @@
-export let wid = "";
+export const host = import.meta.env.VITE_API_URL || "";
+export const params = new URLSearchParams(location.search);
+export let wid = params.get("workspace") || sessionStorage.room || "";
 export function useSpace(id: string) {
   wid = id;
 }
-export const root = () => "/api/w/" + wid + "/";
-export const media = (id: string) => root() + "media/" + id;
+export const root = () => host + "/api/w/" + wid + "/";
+export function saveSession(data: Row) {
+  sessionStorage.room = data.w;
+  sessionStorage.access = data.token;
+  useSpace(data.w);
+}
+export function forget() {
+  sessionStorage.removeItem("access");
+  sessionStorage.removeItem("room");
+  window.location.assign(location.pathname);
+}
+export function entry() {
+  return location.origin + location.pathname + "?workspace=" + wid;
+}
 export type Row = Record<string, any>;
 export const date = (n: number) =>
   new Date(n * 1000).toLocaleString("en-IN", {
@@ -81,41 +95,64 @@ export function defaults(preset: string): Row {
     archived: {},
     term: "",
     color: "#265944",
-    currency: "₹",
+
     language: "en",
     days: 14,
   };
+}
+
+export async function request(route: string, payload?: unknown) {
+  const body = payload instanceof FormData ? payload : JSON.stringify(payload);
+  const headers = new Headers();
+  if (body && typeof body === "string")
+    headers.set("Content-Type", "application/json");
+  if (sessionStorage.access && sessionStorage.room === wid)
+    headers.set("Authorization", sessionStorage.access);
+  const res = await fetch(
+    route.startsWith("/") ? host + "/api" + route : root() + route,
+    { method: payload === undefined ? "GET" : "POST", body, headers },
+  );
+  if (res.status === 401) forget();
+  if (!res.ok)
+    throw Error(
+      (await res.json().catch(() => ({}))).detail || "Please try again.",
+    );
+  return res;
 }
 export async function api<T = any>(
   route: string,
   payload?: unknown,
 ): Promise<T> {
-  const res = await fetch(
-    route.startsWith("/") ? "/api" + route : root() + route,
-    payload === undefined
-      ? {}
-      : {
-          method: "POST",
-          ...(payload instanceof FormData
-            ? { body: payload }
-            : {
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(payload),
-              }),
-        },
-  );
-  if (res.status === 401) window.location.reload();
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok)
-    throw Error(
-      typeof body.detail === "string"
-        ? body.detail
-        : "Check the required fields and try again.",
-    );
-  return body;
+  return (await request(route, payload)).json();
+}
+export function download(data: Blob, name: string) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(data);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 export async function upload(file: File, route = "photo") {
   const form = new FormData();
-  form.append("file", file);
+  if (route === "photo") {
+    const img = await createImageBitmap(file);
+    const canvas = document.createElement("canvas");
+    const scale = Math.min(1, 1100 / Math.max(img.width, img.height));
+    canvas.width = img.width * scale;
+    canvas.height = img.height * scale;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "white";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    img.close();
+    const blob = await new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob(
+        (b) => (b ? resolve(b) : reject(Error("Try another photo."))),
+        "image/jpeg",
+        0.79,
+      ),
+    );
+    form.append("file", blob, "item.jpg");
+  } else form.append("file", file);
   return api(route, form);
 }

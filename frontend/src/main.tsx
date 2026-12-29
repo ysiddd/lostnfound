@@ -1,409 +1,383 @@
 import { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
-import {
-  LayoutDashboard,
-  PackageSearch,
-  Search,
-  BookOpen,
-  MessageCircle,
-  Settings,
-  Plus,
-  Image,
-  ArrowRight,
-  ChevronRight,
-  Printer,
-} from "lucide-react";
+import { ArrowRight, Printer, Image, Search, Menu } from "lucide-react";
 import "@fontsource-variable/bricolage-grotesque";
 import "@fontsource-variable/instrument-sans";
 import "./style.css";
-import {
-  api,
-  media,
-  root,
-  date,
-  wid,
-  useSpace,
-  defaults,
-  type Row,
-} from "./model";
-import { Home, Welcome, Pickup } from "./start";
-import { Drawer } from "./common";
+import "./book.css";
+import { api, wid, params, forget, entry, date, type Row } from "./model";
+import { Home, Welcome, Pickup, Brand } from "./start";
+import { Media, Drawer, QR } from "./common";
 import { Setup } from "./setup";
-import { Form, Detail, Messages } from "./forms";
+import { Detail, Messages } from "./forms";
+import { Journey } from "./journey";
 const pages = [
   "Home",
-  "Found Items",
-  "Lost Reports",
+  "Found items",
+  "Lost reports",
   "Belongings",
   "Messages",
   "Settings",
 ];
-const icons = [
-  LayoutDashboard,
-  PackageSearch,
-  Search,
-  BookOpen,
-  MessageCircle,
-  Settings,
-];
-const titles: Record<string, string> = {
-  pickup: "Return an item",
-  return: "Return an item",
-  found: "Log a found item",
-  lost: "Report a lost item",
+const titles: Row = {
+  found: "Log a find",
+  lost: "Report a loss",
   item: "Register a belonging",
-  person: "Add people",
+  convert: "New belonging",
+  person: "Add student",
   detail: "Details",
-  edit: "Edit details",
-  search: "Quick search",
+  mine: "My belonging",
+  pickup: "Pickup",
+  return: "Return",
   print: "Print labels",
+  edit: "Edit",
+  search: "Search",
   batch: "Desk scan",
 };
 const open = (r: Row) => ["Unclaimed", "On hold"].includes(r.status);
 const contains = (r: Row, q: string) =>
   Object.values(r).join(" ").toLowerCase().includes(q.toLowerCase());
 const photo = (r: Row) =>
-  r.photo ? <img src={media(r.photo)} alt="" /> : <Image />;
+  r.photo ? <Media id={r.photo} alt={r.title} /> : <Image />;
 function App() {
-  const [locked, setLocked] = useState(false);
-  const [user, setUser] = useState("");
-  const [spaces, store] = useState<Row[]>([]),
-    [state, load] = useState<Row>({ records: [] }),
-    [ready, done] = useState(false),
+  const [state, load] = useState<Row>({ records: [] }),
     [page, nav] = useState(0),
     [panel, drawer] = useState(""),
+    [serial, bump] = useState(0),
     [id, focus] = useState(""),
     [notice, tell] = useState(""),
     [location, filter] = useState(""),
     [tags, print] = useState<string[]>([]),
     [to, send] = useState(""),
-    [q, type] = useState("");
-  const [hits, results] = useState<string[] | null>(null);
-  useEffect(() => {
-    results(null);
-    if (!q || panel !== "search") return;
-    let active = true;
-    const timer = setTimeout(
-      () =>
-        api("search?q=" + encodeURIComponent(q))
-          .then((ids) => {
-            if (active) results(ids);
-          })
-          .catch(() => {}),
-      130,
+    [q, type] = useState(""),
+    [menu, toggle] = useState(false),
+    [loading, wait] = useState(
+      !!(wid && wid === sessionStorage.room && sessionStorage.access),
     );
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [q, panel]);
-  const c = spaces.find((x) => x.id === wid);
-  function notify(msg: string) {
-    tell(msg);
-    setTimeout(() => tell(""), 3200);
-  }
   function show(p: string, k = "") {
+    bump((x) => x + 1);
     drawer(p);
     focus(k);
     type("");
+    toggle(false);
+    window.scrollTo(0, 0);
   }
   function go(p: number, l = "") {
     nav(p);
     filter(l);
     send("");
     show("");
-    window.scrollTo(0, 0);
   }
-  function switchTo(k: string) {
-    window.location.assign(window.location.pathname + "?workspace=" + k);
+  function notify(s: string) {
+    tell(s);
+    setTimeout(() => tell(""), 3400);
   }
   async function refresh() {
-    const spaces: Row[] = await api("/workspaces");
-    store(spaces);
-    if (spaces.some((x) => x.id === wid)) load(await api("state"));
-    done(true);
+    const data = await api("state");
+    load(data);
+    return data;
   }
-  async function post(route: string, body: any) {
+  async function enter() {
     try {
-      const res = await api(route, body);
-      await refresh();
-      notify("Saved");
-      return res;
+      const data = await refresh();
+      history.replaceState(null, "", entry());
+      if (params.get("item")) {
+        const item = data.records.find(
+          (x: Row) => x.kind === "item" && x.code === params.get("item"),
+        );
+        if (item) show(data.role === "admin" ? "detail" : "mine", item.id);
+      }
     } catch (e) {
       notify((e as Error).message);
-      throw e;
+    } finally {
+      wait(false);
     }
   }
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    useSpace(params.get("workspace") ?? "");
-    api("/session")
-      .then(async (session) => {
-        setLocked(session.locked);
-        if (!session.name) {
-          done(true);
-          return;
-        }
-        setUser(session.name);
-        await refresh();
-        if (params.has("item"))
-          show(
-            "detail",
-            (
-              await api(
-                "items/by-code/" + encodeURIComponent(params.get("item")!),
-              )
-            ).id,
-          );
-      })
-      .catch((e) => {
-        done(true);
-        notify(e.message);
-      });
-    function keyboard(e: KeyboardEvent) {
-      if (e.key === "Escape") show("");
+    if (loading) enter();
+  }, []);
+  const admin = state.role === "admin",
+    guest = state.role === "guest",
+    c = state.c;
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      if (panel && e.key === "Escape") show("");
       if (
-        (e.key === "/" &&
-          !["INPUT", "SELECT", "TEXTAREA"].includes(
+        admin &&
+        !panel &&
+        ((e.key === "/" &&
+          !["INPUT", "TEXTAREA", "SELECT"].includes(
             (e.target as Element).tagName,
           )) ||
-        ((e.metaKey || e.ctrlKey) && e.key === "k")
+          ((e.metaKey || e.ctrlKey) && e.key === "k"))
       ) {
         e.preventDefault();
         show("search");
       }
     }
-    window.addEventListener("keydown", keyboard);
-    return () => window.removeEventListener("keydown", keyboard);
-  }, []);
-  const all = (kind: string): Row[] =>
-      state.records.filter((x: Row) => x.kind === kind),
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [admin, panel]);
+  useEffect(() => {
+    if (!c || panel || guest || page !== 0) return;
+    const sync = () => {
+      if (document.visibilityState === "visible") refresh().catch(() => {});
+    };
+    const interval = setInterval(sync, 45000);
+    window.addEventListener("focus", sync);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("focus", sync);
+    };
+  }, [!!c, panel, guest, page]);
+  const all = (k: string): Row[] =>
+      state.records.filter((x: Row) => x.kind === k),
     find = (k: string) => state.records.find((x: Row) => x.id === k),
     r = find(id);
-  async function demo() {
-    const existing = spaces.find((s) => s.demo);
-    switchTo(
-      existing?.id ||
-        (await api("/workspaces", {
-          config: { ...defaults("Club"), name: "Demo Workspace", demo: true },
-        })),
-    );
-  }
   const a: Row = {
     ...state,
-    locked,
-    user,
-    logout: async () => {
-      await api("/logout", {});
-
-      window.location.assign("/");
-    },
-    c,
-    spaces,
-    switchTo,
-    show,
-    go,
     all,
     find,
-    notify,
-    post,
+    go,
+    show,
     refresh,
-    demo,
+    notify,
     close: () => show(""),
-    reset: async () => {
-      await api("reset", { confirm: wid });
-      switchTo("");
-    },
-    copy: async (s: string) => {
+    logout: async () => {
       try {
-        await navigator.clipboard.writeText(s);
+        await api("logout", {});
+      } finally {
+        forget();
+      }
+    },
+    post: async (route: string, data: any) => {
+      const res = await api(route, data);
+      await refresh();
+      return res;
+    },
+    copy: async (text: string) => {
+      try {
+        await navigator.clipboard.writeText(text);
         notify("Copied");
       } catch {
-        prompt("Copy this text", s);
+        prompt("Copy", text);
       }
+    },
+    reset: async () => {
+      await api("reset", { confirm: wid });
+      forget();
+    },
+    active: (k: string) =>
+      c[k].filter((x: string) => !c.archived[k]?.includes(x)),
+    aging: (x: Row) =>
+      x.status === "Unclaimed" &&
+      Date.now() / 1000 - x.created > 86400 * c.days,
+    message: (k: string) => {
+      go(4);
+      send(k);
     },
     print: (ids: string[]) => {
       print(ids);
       show("print");
     },
-    message: (id: string) => {
-      go(4);
-      send(id);
-    },
-    active: (k: string) =>
-      c![k].filter((v: string) => !c!.archived[k]?.includes(v)),
-    aging: (x: Row) =>
-      x.status === "Unclaimed" &&
-      Date.now() / 1000 - x.created > 86400 * c!.days,
   };
-  if (!ready) return <div className="loading">Opening Foundry…</div>;
-  const actions = (k: string) => (
-    <button
-      key={k}
-      className={k === "found" || page !== 0 ? "primary" : ""}
-      onClick={() => show(k)}
-    >
-      <Plus />
-      {titles[k]}
-    </button>
-  );
+  if (loading) return <p className="loading">Opening your workspace…</p>;
+  const flow = [
+    "found",
+    "item",
+    "convert",
+    "person",
+    "lost",
+    "edit",
+    "batch",
+  ].includes(panel);
+  const action = ["", "found", "lost", "item"][page];
   return (
     <>
-      {!user ||
-      (!c &&
-        spaces.length > 0 &&
-        !new URLSearchParams(window.location.search).has("workspace")) ? (
-        <Welcome a={a} />
-      ) : !c ? (
-        <Setup a={a} />
+      {!c ? (
+        <Welcome enter={enter} />
       ) : (
-        <div className="shell">
-          <div className="rail">
-            <button className="brand" onClick={() => go(0)}>
-              <img src="/mark.svg" alt="" />
+        <main className="book">
+          <header className="mast">
+            <button onClick={() => go(0)} className="brand">
+              <img src="./mark.svg" alt="" />
               Foundry
             </button>
-            <div className="workspace">
-              <b style={{ background: c.color }}>
-                {c.name.slice(0, 2).toUpperCase()}
-              </b>
-              <select
-                aria-label="Workspace"
-                value={wid}
-                onChange={(e) => switchTo(e.target.value)}
-              >
-                {spaces.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-                <option value="">+ New workspace</option>
-              </select>
-            </div>
-            <nav>
-              {pages.map((p, i) => {
-                const Icon = icons[i];
-                return (
-                  <button
-                    key={p}
-                    aria-current={page === i ? "page" : undefined}
-                    onClick={() => go(i)}
-                  >
-                    <Icon />
-                    {p}
-                  </button>
-                );
-              })}
-            </nav>
             <button
-              className="icon"
-              aria-label="Search"
-              onClick={() => show("search")}
+              className="link room"
+              onClick={() => a.copy(entry())}
+              title="Copy workspace link"
             >
-              <Search />
+              {wid} · Copy link
             </button>
-            <button className="link signout" onClick={a.logout}>
+            <div className="spacer" />
+            {admin && (
+              <>
+                <button
+                  className="icon"
+                  aria-label="Search"
+                  onClick={() => show("search")}
+                >
+                  <Search />
+                </button>
+                <button className="link" onClick={() => toggle(!menu)}>
+                  <Menu />
+                  Menu
+                </button>
+              </>
+            )}
+            <button className="link" onClick={a.logout}>
               Sign out
             </button>
-          </div>
-          <main className="board">
-            {page !== 0 && (
-              <div className="row title">
-                <h1>
-                  {pages[page]}
-                  <span className="period">.</span>
-                </h1>
-                <div className="row actions">
-                  {page <= 3
-                    ? actions(["", "found", "lost", "item"][page])
-                    : null}
-                </div>
-              </div>
-            )}
-            {page === 0 ? (
-              <Home a={{ ...a, overview: <Overview a={a} /> }} />
-            ) : page <= 3 ? (
-              <Collection
-                key={page + location}
-                a={a}
-                initial={location}
-                page={page}
-              />
-            ) : page === 4 ? (
-              <Messages key={to} a={a} start={to} />
-            ) : (
-              <Setup a={a} edit />
-            )}
-            <button className="link mode" onClick={() => go(5)}>
-              <i className={"dot " + (a.live ? "green" : "")} />
-              {a.live ? "Sarvam Connected" : "Manual / Offline Mode"}
-            </button>
-          </main>
-          {panel && (
-            <Drawer
-              key={panel + id}
-              title={titles[panel]}
-              close={a.close}
-              wide={["print", "batch"].includes(panel)}
-            >
-              {panel === "pickup" ? (
-                <Pickup a={a} />
-              ) : panel === "search" ? (
-                <div className="quick">
-                  <input
-                    placeholder="Search by name, tag ID or description"
-                    value={q}
-                    onChange={(e) => type(e.target.value)}
-                  />
-                  {state.records
-                    .filter(
-                      (x: Row) =>
-                        ["person", "lost", "found", "item"].includes(x.kind) &&
-                        (hits ? hits.includes(x.id) : contains(x, q)),
-                    )
-                    .map((x: Row) => (
-                      <button
-                        className="line"
-                        key={x.id}
-                        onClick={() => show("detail", x.id)}
-                      >
-                        {x.title || x.name} · {x.code || x.kind}
-                        <ChevronRight />
-                      </button>
-                    ))}
-                </div>
-              ) : panel === "print" ? (
-                <div className="stack">
-                  <button onClick={() => window.print()}>Print sheet</button>
-                  <div className="tags">
-                    {tags.map((k) => (
-                      <div key={k}>
-                        <img src={root() + "qr/" + find(k).code} />
-                        <b>{c.name}</b>
-                        <small>{find(k).code}</small>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ) : panel === "detail" || panel === "return" ? (
-                <Detail a={{ ...a, returning: panel === "return" }} r={r} />
-              ) : (
-                <Form
-                  a={a}
-                  kind={
-                    panel === "edit"
-                      ? r.kind
-                      : panel === "batch"
-                        ? "item"
-                        : panel
-                  }
-                  old={r}
-                  batch={panel === "batch"}
-                />
-              )}
-            </Drawer>
+          </header>
+          {menu && admin && (
+            <div className="directory">
+              {pages.map((p, i) => (
+                <button className="route" key={p} onClick={() => go(i)}>
+                  {p}
+                  <ArrowRight />
+                </button>
+              ))}
+              <button className="route" onClick={() => a.show("person")}>
+                Add student <ArrowRight />
+              </button>
+            </div>
           )}
-        </div>
+          {guest || flow ? (
+            <Journey
+              key={serial}
+              a={a}
+              mode={guest ? "found" : panel}
+              record={r}
+            />
+          ) : (
+            <>
+              {page > 0 && (
+                <>
+                  <button className="link back" onClick={() => go(0)}>
+                    ← Home
+                  </button>
+                  <div className="row title">
+                    <h1>{pages[page]}</h1>
+                    {action && (action === "item" || a.ready) && (
+                      <button className="primary" onClick={() => show(action)}>
+                        {titles[action]}
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
+              {!page ? (
+                <Home
+                  a={{ ...a, overview: admin ? <Overview a={a} /> : null }}
+                />
+              ) : page <= 3 ? (
+                <Collection
+                  key={page + location}
+                  a={a}
+                  page={page}
+                  initial={location}
+                />
+              ) : page === 4 ? (
+                <Messages key={to} a={a} start={to} />
+              ) : (
+                <Setup a={a} edit />
+              )}
+              {admin && (
+                <footer>
+                  <button className="link" onClick={() => go(3)}>
+                    Belongings & people
+                  </button>
+                  <button className="link" onClick={() => go(5)}>
+                    {state.live ? "Sarvam connected" : "Manual mode"}
+                  </button>
+                  <button
+                    className="link"
+                    onClick={() =>
+                      refresh()
+                        .then(() => notify("Up to date"))
+                        .catch((e) => notify(e.message))
+                    }
+                  >
+                    Refresh
+                  </button>
+                </footer>
+              )}
+              {panel && (
+                <Drawer
+                  key={serial}
+                  title={titles[panel]}
+                  close={a.close}
+                  wide={panel === "print"}
+                >
+                  {panel === "pickup" ? (
+                    <Pickup a={a} />
+                  ) : panel === "search" ? (
+                    <div className="quick">
+                      <input
+                        placeholder="Item, name or label"
+                        value={q}
+                        onChange={(e) => type(e.target.value)}
+                      />
+                      {state.records
+                        .filter(
+                          (x: Row) =>
+                            ["person", "item", "lost", "found"].includes(
+                              x.kind,
+                            ) && contains(x, q),
+                        )
+                        .map((x: Row) => (
+                          <button
+                            className="line"
+                            key={x.id}
+                            onClick={() => show("detail", x.id)}
+                          >
+                            {photo(x)}
+                            {x.title || x.name} · {x.kind}
+                          </button>
+                        ))}
+                    </div>
+                  ) : panel === "print" ? (
+                    <div className="stack">
+                      <button onClick={() => window.print()}>
+                        Print sheet
+                      </button>
+                      <div className="tags">
+                        {tags.map((k) => (
+                          <div key={k}>
+                            <QR code={find(k).code} />
+                            <b>{c.name}</b>
+                            <small>{find(k).code}</small>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : panel === "mine" ? (
+                    <div className="stack">
+                      <h2>{r.title}</h2>
+                      <div className="angles">
+                        {r.photos.map((x: string) => (
+                          <Media id={x} key={x} />
+                        ))}
+                      </div>
+                      <p>
+                        {r.code} · {r.category} · {r.color}
+                      </p>
+                      <button
+                        className="primary"
+                        onClick={() => show("lost", r.id)}
+                      >
+                        Report this missing
+                      </button>
+                    </div>
+                  ) : (
+                    <Detail a={{ ...a, returning: panel === "return" }} r={r} />
+                  )}
+                </Drawer>
+              )}
+            </>
+          )}
+        </main>
       )}
       {notice && (
         <div className="toast" role="status">
@@ -424,11 +398,6 @@ function Overview({ a }: { a: Row }) {
     ["Active lost reports", lost.length],
     ["Returned", returned.length],
     ["Unclaimed > " + a.c.days + " days", old.length],
-    [
-      "Est. value returned",
-      a.c.currency +
-        returned.reduce((n, r) => n + Number(r.value || 0), 0).toLocaleString(),
-    ],
   ];
   const queue = [
     ...pending.filter(
@@ -453,7 +422,6 @@ function Overview({ a }: { a: Row }) {
         <div className="paper row actions">
           <h3>Your found shelf is empty</h3>
           <button onClick={() => a.show("found")}>Log your first item</button>
-          <button onClick={a.demo}>Try Demo Workspace</button>
         </div>
       )}
       <div className="overview">

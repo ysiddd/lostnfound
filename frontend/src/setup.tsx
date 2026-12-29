@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import Papa from "papaparse";
+import { useState } from "react";
 import {
   School,
   Presentation,
@@ -16,8 +17,8 @@ import {
   defaults,
   presets,
   languages,
-  upload,
-  root,
+  download,
+  request,
   type Row,
 } from "./model";
 import { useTask, Action } from "./common";
@@ -93,7 +94,15 @@ export function Roster({
           accept=".csv"
           onChange={(e) => {
             const f = e.target.files?.[0];
-            if (f) task.run(async () => set(await upload(f, "/csv")));
+            if (f)
+              task.run(async () =>
+                set(
+                  Papa.parse<Row>(await f.text(), {
+                    header: true,
+                    skipEmptyLines: true,
+                  }).data,
+                ),
+              );
           }}
         />
       </label>
@@ -235,15 +244,10 @@ function Lists({
 }
 export function Setup({ a, edit = false }: { a: Row; edit?: boolean }) {
   const [c, set] = useState<Row>(edit ? a.c : defaults("School")),
-    [step, next] = useState(0),
-    [rows, people] = useState<Row[]>([]),
     [changes, rename] = useState<string[][]>([]),
-    [key, type] = useState(""),
     [info, note] = useState(""),
     task = useTask();
-  useEffect(() => {
-    if (!edit) window.scrollTo(0, 0);
-  }, [step, edit]);
+
   const field = (k: string, l: string, o?: string[], t?: string) => (
     <Field r={c} set={set} k={k} label={l} options={o} type={t} />
   );
@@ -272,7 +276,7 @@ export function Setup({ a, edit = false }: { a: Row; edit?: boolean }) {
                       name: c.name,
                       term: c.term,
                       language: c.language,
-                      currency: c.currency,
+
                       color: c.color,
                     },
               );
@@ -291,7 +295,7 @@ export function Setup({ a, edit = false }: { a: Row; edit?: boolean }) {
       {field("name", "Workspace name")}
       <div className="pair">
         {field("term", "Term or year")}
-        {field("currency", "Currency symbol")}
+
         {field("color", "Badge colour", undefined, "color")}
         {field("language", "Default language", Object.keys(languages))}
       </div>
@@ -318,26 +322,16 @@ export function Setup({ a, edit = false }: { a: Row; edit?: boolean }) {
           ? "Sarvam Connected"
           : "Optional · Use Sarvam for voice, photos, match review and translation."}
       </p>
-      <input
-        type="password"
-        autoComplete="off"
-        placeholder="Sarvam API key"
-        value={key}
-        onChange={(e) => {
-          type(e.target.value);
-          note("");
-        }}
-      />
       <small>
-        Leave blank to test the server key. Connecting sends relevant input to
-        Sarvam for processing.
+        When enabled, photos, item descriptions and voice notes are processed by
+        Sarvam.
       </small>
       <div className="actions row">
         <button
           disabled={task.busy}
           onClick={() =>
             task.run(async () => {
-              await api(edit ? "key" : "/test", { key });
+              await api("key", {});
               note("Connection verified");
               if (edit) await a.refresh();
             })
@@ -356,7 +350,7 @@ export function Setup({ a, edit = false }: { a: Row; edit?: boolean }) {
   );
   const restore = (
     <label>
-      Restore JSON as a new workspace
+      Restore v2 backup here (empty workspace only)
       <input
         type="file"
         accept=".json"
@@ -364,30 +358,23 @@ export function Setup({ a, edit = false }: { a: Row; edit?: boolean }) {
           const f = e.target.files?.[0];
           if (f)
             task.run(async () =>
-              a.switchTo(await api("/import", JSON.parse(await f.text()))),
+              a
+                .post("restore", JSON.parse(await f.text()))
+                .then(() => window.location.reload()),
             );
         }}
       />
     </label>
   );
-  function finish(connect = false) {
+  function finish() {
     task.run(async () => {
-      const config = { ...c, name: c.name.trim() || "My workspace" };
-      if (edit) {
-        await a.post("config", { config, renames: changes });
-        rename([]);
-        return;
-      }
-      if (connect) await api("/test", { key });
-      const id = await api("/workspaces", { config, people: rows });
-      if (connect)
-        try {
-          await api("/w/" + id + "/key", { key });
-        } catch {
-          alert("Workspace created in manual mode. Retry in Settings.");
-        }
-      a.switchTo(id);
+      await a.post("config", { config: c, renames: changes });
+      rename([]);
+      a.notify("Settings saved");
     });
+  }
+  function exportFile(route: string, name: string) {
+    task.run(async () => download(await (await request(route)).blob(), name));
   }
   if (edit)
     return (
@@ -428,7 +415,10 @@ export function Setup({ a, edit = false }: { a: Row; edit?: boolean }) {
             <summary>Data & backups</summary>
             <div className="stack">
               {["item", "found", "handover"].map((x) => (
-                <a key={x} href={root() + "export/" + x} download={x + ".csv"}>
+                <button
+                  key={x}
+                  onClick={() => exportFile("export/" + x, x + ".csv")}
+                >
                   Export{" "}
                   {x === "item"
                     ? "registry"
@@ -436,16 +426,16 @@ export function Setup({ a, edit = false }: { a: Row; edit?: boolean }) {
                       ? "found items"
                       : "handover history"}{" "}
                   CSV
-                </a>
+                </button>
               ))}
-              <a href={root() + "backup"} download="foundry.json">
+              <button onClick={() => exportFile("backup", "foundry.json")}>
                 Download full JSON backup
-              </a>
+              </button>
               <small>
                 Includes private details and media. Keep this file secure.
               </small>
               {restore}
-              <button onClick={a.demo}>Load Demo Workspace</button>
+
               <button
                 className="danger"
                 onClick={() => {
@@ -459,118 +449,12 @@ export function Setup({ a, edit = false }: { a: Row; edit?: boolean }) {
                     a.reset();
                 }}
               >
-                Clear Demo / Reset Workspace
+                Delete this workspace
               </button>
             </div>
           </details>
         </div>
       </div>
     );
-  return (
-    <main className="setup">
-      <div className="row">
-        <div className="brand">
-          <img src="/mark.svg" alt="" />
-          Foundry
-        </div>
-        {a.spaces.length > 0 ? (
-          <button onClick={() => window.location.assign("/")}>
-            Choose workspace
-          </button>
-        ) : (
-          <button onClick={a.logout}>Sign out</button>
-        )}
-      </div>
-      <div className="welcome">
-        <div className="stack intro">
-          <img className="drawing" src="/belongings.svg" alt="" />
-          <h1>{step < 2 ? "Welcome, " + a.user : "Make it yours"}</h1>
-          <p>
-            {step < 2
-              ? "Choose a space and give it a name. You can change everything later in Settings."
-              : "These steps are optional. You can start using your workspace anytime."}
-          </p>
-          {step === 0 && (
-            <button onClick={a.demo}>
-              Try Demo Workspace <ArrowRight />
-            </button>
-          )}
-        </div>
-        <section className="paper stack">
-          <div className="steps">
-            {Array.from({ length: step < 2 ? 2 : 3 }, (_, i) => (
-              <i
-                key={i}
-                className={i <= (step < 2 ? step : step - 2) ? "done" : ""}
-              />
-            ))}
-          </div>
-          <small>
-            {step < 2
-              ? "Step " + (step + 1) + " of 2"
-              : "Optional setup · " + (step - 1) + " of 3"}
-          </small>
-          <h2>
-            {
-              [
-                "Where will you use Foundry?",
-                "What should we call it?",
-                "Choose your locations & labels",
-                "Add people (optional)",
-                "Connect Sarvam AI (optional)",
-              ][step]
-            }
-          </h2>
-          {
-            [
-              preset,
-              field("name", "Workspace name"),
-              lists,
-              <Roster rows={rows} set={people} />,
-              connection,
-            ][step]
-          }
-          {task.issue}
-          <div className="row">
-            {step > 0 && <button onClick={() => next(step - 1)}>Back</button>}
-            <button
-              className="primary"
-              disabled={task.busy}
-              onClick={() =>
-                step === 1
-                  ? finish()
-                  : step === 4
-                    ? finish(!!key || !!info)
-                    : next(step + 1)
-              }
-            >
-              {step === 4 || step === 1 ? "Create workspace" : "Continue"}
-              <ArrowRight />
-            </button>
-          </div>
-          {step === 1 ? (
-            <button className="link" onClick={() => next(2)}>
-              Customize locations, people and AI first
-            </button>
-          ) : (
-            step >= 2 && (
-              <button
-                className="link"
-                disabled={task.busy}
-                onClick={() => finish()}
-              >
-                Skip remaining steps
-              </button>
-            )
-          )}
-          {!step && (
-            <details>
-              <summary>Restore a backup</summary>
-              {restore}
-            </details>
-          )}
-        </section>
-      </div>
-    </main>
-  );
+  return null;
 }

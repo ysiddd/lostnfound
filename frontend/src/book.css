@@ -1,0 +1,517 @@
+:root {
+  --ink: #192f2d;
+  --muted: #51645d;
+  --green: #125744;
+  --paper: #fffcf1;
+  --line: #dcdccb;
+  --clay: #bb4026;
+  background: var(--paper);
+  color: var(--ink);
+}
+body {
+  min-height: 100vh;
+}
+.book {
+  width: min(1120px, 90%);
+  margin: auto;
+  padding: 26px 0 50px;
+}
+.book > .brand,
+.mast .brand {
+  width: fit-content;
+  color: var(--ink);
+  font-size: 30px;
+  letter-spacing: -1.6px;
+}
+.mast {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding-bottom: 17px;
+  background: none;
+  border-bottom: 1px solid var(--line);
+}
+.room {
+  font: 600 13px monospace;
+  letter-spacing: 0.06em;
+}
+.spacer {
+  flex: 1;
+}
+.spread {
+  display: grid;
+  grid-template-columns: 1.12fr 1fr;
+  gap: 10%;
+  align-items: center;
+  margin: 6vh 0;
+}
+.cover {
+  padding: 42px 7% 20px;
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+}
+.cover:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(#7d947a61 1px, transparent 1px) 0 0/17px 17px;
+  mask-image: radial-gradient(ellipse, black 25%, transparent 75%);
+}
+.cover:after {
+  content: "✳";
+  position: absolute;
+  right: 6%;
+  top: 3%;
+  color: #edac28;
+  transform: rotate(16deg);
+  font-size: 76px;
+}
+.kicker,
+.walk > .row small,
+.chapter > small {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--green);
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+}
+.cover h1 {
+  font-size: clamp(60px, 7vw, 100px);
+  letter-spacing: -0.072em;
+  font-weight: 760;
+  line-height: 0.96;
+  overflow-wrap: anywhere;
+  margin-top: 16px;
+}
+.cover em {
+  font:
+    italic 1.05em/1 Georgia,
+    serif;
+  color: var(--clay);
+  letter-spacing: -0.065em;
+}
+.cover img {
+  width: 95%;
+  display: block;
+  margin: 10px auto 0;
+  transform: rotate(-4deg);
+}
+.chapter {
+  max-width: 460px;
+  min-width: 0;
+  gap: 24px;
+}
+.chapter h2,
+.walk h1 {
+  font: 720 clamp(35px, 3.6vw, 54px)/1.03 var(--display);
+  letter-spacing: -0.05em;
+  overflow-wrap: anywhere;
+  display: block;
+  text-wrap: balance;
+}
+.chapter p,
+.walk p {
+  font-size: 17px;
+}
+.chapter .link,
+.walk .link {
+  align-self: flex-start;
+  min-height: 32px;
+  font-size: 16px;
+}
+button,
+.paper,
+aside,
+input,
+select,
+textarea,
+.drop,
+.record,
+details {
+  border-radius: 6px;
+}
+.primary {
+  background: var(--green);
+  border-color: var(--green);
+  box-shadow: none;
+}
+.chapter .primary,
+.walk .primary {
+  min-height: 55px;
+  padding: 0 23px;
+  font-size: 17px;
+  gap: 18px;
+  justify-content: space-between;
+}
+.primary:hover:not(:disabled) {
+  background: #193e36;
+}
+.primary svg,
+.route svg:last-child {
+  transition: transform 0.18s;
+}
+.primary:hover svg,
+.route:hover svg:last-child {
+  transform: translateX(4px);
+}
+.back {
+  color: var(--muted);
+  margin: 18px 0;
+}
+.route,
+.route:hover:not(:disabled) {
+  width: 100%;
+  text-align: left;
+  justify-content: flex-start;
+  gap: 16px;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid #bdc7b9;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 15px 0;
+  white-space: normal;
+  font: 650 21px var(--display);
+  letter-spacing: -0.55px;
+  overflow-wrap: anywhere;
+}
+.route:hover:not(:disabled) {
+  color: var(--clay);
+  border-color: var(--clay);
+}
+.route svg:first-child {
+  height: 27px;
+  width: 27px;
+  color: var(--clay);
+}
+.route svg:last-child {
+  margin-left: auto;
+}
+.route img {
+  width: 55px;
+  height: 55px;
+  object-fit: cover;
+  border-radius: 3px;
+}
+.route small {
+  font: 500 14px "Instrument Sans Variable";
+  letter-spacing: 0;
+}
+.route + .route {
+  margin-top: -13px;
+}
+.daily {
+  margin: 24px 0;
+}
+.daily .cover h1 {
+  font-size: clamp(50px, 6vw, 86px);
+}
+.daily .cover img {
+  max-width: 310px;
+}
+.daily .chapter h2 {
+  font-size: 36px;
+  margin-bottom: 6px;
+}
+.chapter input,
+.scene input:not([type="checkbox"]),
+.scene select,
+.scene textarea {
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid #a9b2a0;
+  border-radius: 0;
+  box-shadow: none;
+  font-size: 19px;
+  padding: 12px 2px;
+  color: var(--ink);
+}
+.scene input:focus,
+.chapter input:focus,
+.scene textarea:focus {
+  outline: none;
+  border-color: var(--clay);
+}
+.scene label {
+  color: var(--green);
+}
+.scene .selected {
+  background: #ffdf79;
+  border-color: #e1b63b;
+}
+.pass {
+  padding: 20px;
+  background: #ffea9f;
+  gap: 8px;
+  border-top: 2px dashed #c4a440;
+  transform: rotate(-0.6deg);
+}
+.pass code {
+  font-size: 16px;
+  word-break: break-all;
+  padding-bottom: 7px;
+}
+.walk {
+  max-width: 620px;
+  margin: 52px auto 0;
+  gap: 22px;
+}
+.scene {
+  gap: 21px;
+}
+.scene h1 {
+  margin: 13px 0 6px;
+}
+.scene .drop {
+  padding: 34px 10px;
+  background: #f2f2dc;
+  border: 2px dashed #94a58d;
+}
+.guidefoot {
+  margin: 14px 0 24px;
+}
+.walk .steps i {
+  height: 5px;
+}
+.angles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.angles button {
+  padding: 0;
+  position: relative;
+}
+.angles button svg {
+  position: absolute;
+  right: 1px;
+  top: 1px;
+  background: white;
+}
+.angles img {
+  width: 112px;
+  height: 108px;
+  object-fit: contain;
+  background: white;
+  border: 4px solid white;
+  box-shadow: 0 2px 5px #2e3c3021;
+}
+.angles img:only-child {
+  width: min(100%, 230px);
+  height: auto;
+  max-height: 260px;
+}
+.roster {
+  max-height: 42vh;
+  overflow: auto;
+}
+.roster .route,
+.directory .route,
+.book > .route {
+  margin-top: 0;
+}
+.tick {
+  width: 62px;
+  height: 62px;
+  color: var(--green);
+  background: #ffe685;
+  padding: 8px;
+  transform: rotate(-6deg);
+}
+.directory {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 36px;
+  padding: 16px 0 32px;
+}
+footer {
+  margin-top: 36px;
+  border-top: 1px solid var(--line);
+  padding-top: 22px;
+  gap: 22px;
+  flex-wrap: wrap;
+}
+footer .link {
+  color: var(--muted);
+}
+footer button:last-child {
+  margin-left: auto;
+}
+.book .title {
+  margin: 6px 0 34px;
+}
+.book .compose {
+  margin-top: 20px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .scene,
+  .chapter {
+    animation: arrive 0.26s ease-out;
+  }
+  @keyframes arrive {
+    from {
+      opacity: 0.25;
+      transform: translateY(9px);
+    }
+  }
+}
+@media (max-width: 800px) {
+  .book {
+    padding-top: 16px;
+    width: 91%;
+  }
+  .mast {
+    gap: 12px;
+    flex-wrap: wrap;
+    padding-bottom: 10px;
+  }
+  .mast .brand,
+  .book > .brand {
+    font-size: 24px;
+  }
+  .mast .link {
+    font-size: 13px;
+    gap: 4px;
+  }
+  .mast .room {
+    width: 100%;
+    order: 6;
+    justify-content: flex-start;
+    font-size: 11px;
+  }
+  .spread {
+    grid-template-columns: 1fr;
+    gap: 28px;
+    margin: 30px auto;
+    width: min(100%, 510px);
+  }
+  .cover {
+    padding: 18px 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 146px;
+  }
+  .cover h1,
+  .daily .cover h1 {
+    font-size: clamp(36px, 9vw, 55px);
+    max-width: 56%;
+    margin-top: 10px;
+  }
+  .cover img,
+  .daily .cover img {
+    position: absolute;
+    right: 0;
+    width: 44%;
+    margin: 0;
+  }
+  .cover:after {
+    font-size: 33px;
+    right: 2%;
+    top: -8px;
+  }
+  .kicker {
+    font-size: 10px;
+    max-width: 55%;
+  }
+  .chapter {
+    max-width: none;
+    gap: 19px;
+  }
+  .chapter h2,
+  .daily .chapter h2 {
+    font-size: 30px;
+  }
+  .chapter p,
+  .scene p {
+    font-size: 16px;
+  }
+  .route,
+  .route:hover:not(:disabled) {
+    font-size: 18px;
+    gap: 11px;
+  }
+  .directory {
+    grid-template-columns: 1fr;
+  }
+  .walk {
+    margin-top: 28px;
+  }
+  .walk h1 {
+    font-size: 33px;
+  }
+  .walk .guidefoot .primary {
+    font-size: 15px;
+    padding: 0 15px;
+    gap: 6px;
+  }
+  .chapter input,
+  .scene input:not([type="checkbox"]),
+  .scene textarea {
+    font-size: 16px;
+  }
+  .book .title {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  footer {
+    gap: 14px;
+  }
+  footer .link {
+    font-size: 12px;
+  }
+}
+@media print {
+  main.book {
+    display: block !important;
+    width: 100%;
+    padding: 0;
+  }
+  main.book > :not(.veil) {
+    display: none !important;
+  }
+}
+[hidden] {
+  display: none !important;
+}
+.chapter .trial {
+  color: #815627;
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.angles button img {
+  width: 110px;
+}
+.book .drop {
+  min-height: 155px;
+}
+.mast .room {
+  font-family: "Instrument Sans Variable";
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+@media (max-width: 480px) {
+  .book .drop {
+    flex-wrap: wrap;
+    padding: 20px 6px;
+  }
+  .book .drop button {
+    padding: 0 10px;
+  }
+  .chapter {
+    gap: 15px;
+  }
+  .guidefoot {
+    margin-top: 5px;
+  }
+  .scene .angles img {
+    width: 85px;
+    height: 85px;
+  }
+  .walk .stack {
+    gap: 14px;
+  }
+}

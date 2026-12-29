@@ -1,570 +1,8 @@
-import { useEffect, useState } from "react";
-import { api, media, languages, date, root, type Row } from "./model";
-import { useTask, Action, Drop, Voice } from "./common";
-import { Field, Roster } from "./setup";
-export function Form({
-  a,
-  kind,
-  old,
-  batch = false,
-}: {
-  a: Row;
-  kind: string;
-  old?: Row;
-  batch?: boolean;
-}) {
-  const { c } = a,
-    [list, setList] = useState<Row[]>([old || { kind, language: c.language }]),
-    [i, pick] = useState(0),
-    [rows, people] = useState<Row[]>([]),
-    task = useTask(),
-    r = list[i],
-    set = (x: Row) => setList(list.map((o, n) => (n === i ? x : o)));
-  const f = (k: string, l: string, o?: string[], t?: string) => (
-    <Field r={r} set={set} k={k} label={l} options={o} type={t} />
-  );
-  const choose = (k: string, label: string, key: string) => (
-    <label>
-      {label}
-      <input
-        list={key}
-        value={r[k] || ""}
-        onChange={(e) => set({ ...r, [k]: e.target.value })}
-      />
-      <datalist id={key}>
-        {a.active(key).map((x: string) => (
-          <option key={x}>{x}</option>
-        ))}
-      </datalist>
-    </label>
-  );
-  function photo(path: string) {
-    if (!batch) {
-      set({ ...r, photo: path });
-      return;
-    }
-    setList(
-      Array.from({ length: 6 }, (_, n) => ({
-        kind,
-        photo: path,
-        language: c.language,
-        box: [((n % 3) * 100) / 3, Math.floor(n / 3) * 50, 100 / 3, 50],
-      })),
-    );
-    pick(0);
-  }
-  function ai(ocr: boolean) {
-    task.run(async () => {
-      const result = await api("analyze", { photo: r.photo, batch, ocr });
-      if (batch && !ocr) {
-        pick(0);
-        setList(
-          result.map((p: Row) => ({
-            ...p,
-            kind,
-            photo: r.photo,
-            language: c.language,
-          })),
-        );
-      } else set({ ...r, ...result[0], box: r.box });
-    });
-  }
-  const save = () =>
-    task.run(async () => {
-      if (batch) {
-        const missing = list.findIndex((p) => !p.title?.trim());
-        if (missing !== -1) {
-          pick(missing);
-          throw Error("Enter a title for item " + (missing + 1));
-        }
-      }
-      complete(await a.post("save", list));
-    });
-  const [step, next] = useState(0),
-    [ids, complete] = useState<string[]>([]);
-  const person = kind === "person",
-    found = kind === "found",
-    lost = kind === "lost";
-  useEffect(() => {
-    document.querySelector("aside")?.scrollTo(0, 0);
-  }, [step, ids, i]);
-  const name = person ? r.name : r.title;
-  const headings = [
-    person
-      ? "Who are you adding?"
-      : batch
-        ? "Name each item in the photo"
-        : found
-          ? "What did you find?"
-          : lost
-            ? "What went missing?"
-            : "What would you like to label?",
-    found
-      ? "Where did you put it?"
-      : lost
-        ? "Where was it last seen?"
-        : "Who does it belong to?",
-    "Does this look right?",
-  ];
-  const who = (
-    <>
-      {" "}
-      {kind !== "person" && a.all("person").length > 0 && (
-        <label>
-          Choose from roster
-          <select
-            value=""
-            onChange={(e) => {
-              const p = a.find(e.target.value);
-              if (p)
-                set({
-                  ...r,
-                  name: p.name,
-                  contact: p.contact,
-                  language: p.language || c.language,
-                  group: p.group,
-                });
-            }}
-          >
-            <option value="">Optional</option>
-            {a.all("person").map((p: Row) => (
-              <option key={p.id} value={p.id}>
-                {p.name} · {p.group}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {f(
-        "name",
-        kind === "found"
-          ? "Possible owner"
-          : kind === "lost"
-            ? "Reported by"
-            : c.person + " name",
-      )}
-      {kind === "person" && f("group", c.group)}
-      <div className="pair">
-        {f("contact", c.contact + " details")}
-        {f("language", "Language", Object.keys(languages))}
-      </div>
-    </>
-  );
-  if (ids.length)
-    return (
-      <div className="stack success">
-        <h2>
-          {person
-            ? "Name saved"
-            : batch
-              ? ids.length + " belongings registered"
-              : name + " saved"}
-        </h2>
-        <p>
-          {found
-            ? "It’s on your pickup list. You can check for a matching report now."
-            : lost
-              ? "You can compare this report with items already found."
-              : person
-                ? "You can now choose this name when adding an item."
-                : "Your labels are ready to print."}
-        </p>
-        {kind === "item" ? (
-          <button className="primary" onClick={() => a.print(ids)}>
-            Print labels
-          </button>
-        ) : (
-          !person && (
-            <button
-              className="primary"
-              onClick={() => a.show("detail", ids[0])}
-            >
-              Check matches
-            </button>
-          )
-        )}
-        <button onClick={a.close}>Done</button>
-      </div>
-    );
-  return (
-    <div className="stack">
-      <Progress
-        step={person && step ? 1 : step}
-        titles={person ? [headings[0], headings[2]] : headings}
-      />
-      {step === 0 &&
-        (person ? (
-          <>
-            {who}
-            {!old && (
-              <details>
-                <summary>Import a list instead</summary>{" "}
-                <Roster rows={rows} set={people} />
-                <button
-                  disabled={!rows.length}
-                  onClick={() =>
-                    task.run(async () => {
-                      await a.post("people", rows);
-                      a.close();
-                    })
-                  }
-                >
-                  Import names
-                </button>
-              </details>
-            )}
-          </>
-        ) : (
-          <>
-            <p>
-              {batch
-                ? "Select each numbered box and give it a name."
-                : "Start with a short name. A photo is optional."}
-            </p>
-            {(!batch || r.photo) &&
-              f(
-                "title",
-                batch ? "Item " + (i + 1) + " of " + list.length : "Item name",
-              )}
-            {!r.photo ? (
-              <>
-                <Drop onFiles={(p) => photo(p[0])} />
-                {batch && (
-                  <button
-                    onClick={() =>
-                      task.run(async () => {
-                        const file = await (
-                          await fetch("/examples/desk.jpg")
-                        ).blob();
-                        const data = new FormData();
-                        data.append("file", file, "desk.jpg");
-                        photo((await api("photo", data)).path);
-                      })
-                    }
-                  >
-                    Try sample desk
-                  </button>
-                )}
-              </>
-            ) : (
-              <>
-                <div className="desk">
-                  <img src={media(r.photo)} alt="Uploaded" />
-                  {batch &&
-                    list.map(({ box: b }, n) => (
-                      <button
-                        key={n}
-                        className={n === i ? "current" : ""}
-                        style={{
-                          left: b[0] + "%",
-                          top: b[1] + "%",
-                          width: b[2] + "%",
-                          height: b[3] + "%",
-                        }}
-                        onClick={() => pick(n)}
-                      >
-                        <span>{n + 1}</span>
-                      </button>
-                    ))}
-                </div>
-                <div className="actions row">
-                  <button
-                    className="small"
-                    onClick={() => {
-                      pick(0);
-                      setList([batch ? { kind } : { ...r, photo: "" }]);
-                    }}
-                  >
-                    Change photo
-                  </button>
-                  {a.live && (
-                    <>
-                      <button
-                        className="small"
-                        disabled={task.busy}
-                        onClick={() => ai(false)}
-                      >
-                        {batch ? "Detect items" : "AI auto-fill"}
-                      </button>
-                      {!batch && (
-                        <button className="small" onClick={() => ai(true)}>
-                          Read Label / Handwriting
-                        </button>
-                      )}
-                    </>
-                  )}
-                </div>
-                {batch && (
-                  <>
-                    <small>
-                      Choose a numbered box, adjust the crop and give each item
-                      a title.
-                    </small>
-                    <div className="row actions">
-                      <b>
-                        Item {i + 1} of {list.length}
-                      </b>
-                      <button
-                        className="small"
-                        disabled={list.length >= 12}
-                        onClick={() => {
-                          pick(list.length);
-                          setList([
-                            ...list,
-                            { kind, photo: r.photo, box: [20, 20, 35, 35] },
-                          ]);
-                        }}
-                      >
-                        Add box
-                      </button>
-                      <button
-                        className="small"
-                        disabled={list.length === 1}
-                        onClick={() => {
-                          pick(0);
-                          setList(list.filter((_, n) => i !== n));
-                        }}
-                      >
-                        Remove box
-                      </button>
-                    </div>
-                    <div className="pair">
-                      {["Left", "Top", "Width", "Height"].map((x, n) => (
-                        <label key={x}>
-                          {x} %
-                          <input
-                            type="number"
-                            value={+r.box[n].toFixed(1)}
-                            onChange={(e) =>
-                              set({
-                                ...r,
-                                box: r.box.map((v: number, k: number) =>
-                                  k === n ? +e.target.value : v,
-                                ),
-                              })
-                            }
-                          />
-                        </label>
-                      ))}
-                    </div>
-                  </>
-                )}
-              </>
-            )}
-
-            {(!batch || r.photo) && (
-              <details>
-                <summary>More details and private question</summary>
-                <div className="stack">
-                  {" "}
-                  <div className="pair">
-                    {choose("category", "Category", "categories")}
-                    {f("color", "Colour")}
-                    {f("brand", "Brand")}
-                    {f("label", "Label text")}
-                  </div>
-                  {f("tags", "Tags & identifying marks")}
-                  {kind === "item" &&
-                    f("code", "Label ID (blank for automatic)")}
-                  {f(
-                    "value",
-                    "Estimated value (" + c.currency + ")",
-                    undefined,
-                    "number",
-                  )}
-                  <label>
-                    Notes
-                    <textarea
-                      value={r.notes || ""}
-                      onChange={(e) => set({ ...r, notes: e.target.value })}
-                    />
-                  </label>
-                  {a.live && (
-                    <Voice live onText={(s) => set({ ...r, notes: s })} />
-                  )}
-                  <details>
-                    <summary>Private verification detail</summary>
-                    {f("question", "Question")}
-                    {f(
-                      "answer",
-                      r.private ? "Replace private answer" : "Private answer",
-                      undefined,
-                      "password",
-                    )}
-                  </details>
-                </div>
-              </details>
-            )}
-          </>
-        ))}
-      {step === 1 && (
-        <>
-          {batch && (
-            <p>
-              Choose an item to add its owner or location. All details are
-              optional.
-              <select
-                aria-label="Item to edit"
-                value={i}
-                onChange={(e) => pick(Number(e.target.value))}
-              >
-                {list.map((x, n) => (
-                  <option value={n} key={n}>
-                    {n + 1}. {x.title}
-                  </option>
-                ))}
-              </select>
-            </p>
-          )}
-          {choose(
-            "location",
-            found ? "Found location" : lost ? "Last seen at" : "Usual location",
-            "locations",
-          )}
-          <div className="actions row">
-            {a
-              .active("locations")
-              .slice(0, 5)
-              .map((x: string) => (
-                <button
-                  className="small"
-                  key={x}
-                  onClick={() => set({ ...r, location: x })}
-                >
-                  {x}
-                </button>
-              ))}
-          </div>
-          {found ? (
-            <>
-              {choose("stored_at", "Where stored now?", "bins")}
-              <div className="actions row">
-                {a
-                  .active("bins")
-                  .slice(0, 5)
-                  .map((x: string) => (
-                    <button
-                      className="small"
-                      key={x}
-                      onClick={() => set({ ...r, stored_at: x })}
-                    >
-                      {x}
-                    </button>
-                  ))}
-              </div>
-              <details>
-                <summary>Finder or possible owner</summary>
-                {f("finder", "Found by")}
-                {who}
-              </details>
-            </>
-          ) : (
-            who
-          )}
-          <small>Leave anything you don’t know blank.</small>
-        </>
-      )}
-      {step === 2 &&
-        list.map((x, n) => (
-          <div className="notice stack" key={n}>
-            <h3>{x.title || x.name}</h3>
-            {x.photo && !batch && (
-              <img
-                src={media(x.photo)}
-                alt={x.title}
-                style={{ width: 100, borderRadius: 10 }}
-              />
-            )}
-            {Object.entries({
-              location: found
-                ? "Found at"
-                : lost
-                  ? "Last seen"
-                  : "Usual location",
-              stored_at: "Stored in",
-              finder: "Found by",
-              name: lost ? "Reported by" : "Name",
-              group: c.group,
-              contact: "Contact",
-              category: "Category",
-              brand: "Brand",
-              color: "Colour",
-              label: "Label",
-              tags: "Marks",
-              notes: "Notes",
-              value: "Value",
-              code: "Label ID",
-              question: "Private question",
-            }).map(
-              ([k, label]) =>
-                x[k] && (
-                  <span key={k}>
-                    {label} · {x[k]}
-                  </span>
-                ),
-            )}
-            {batch && (
-              <button
-                onClick={() => {
-                  pick(n);
-                  next(0);
-                }}
-              >
-                Edit item
-              </button>
-            )}
-          </div>
-        ))}
-      {task.issue}
-      <div className="row guidefoot">
-        <button
-          disabled={task.busy}
-          onClick={() => (step === 0 ? a.close() : next(person ? 0 : step - 1))}
-        >
-          {step ? "Back" : "Cancel"}
-        </button>
-        {step === 2 ? (
-          <Action busy={task.busy} click={save}>
-            {batch
-              ? "Save all items"
-              : old
-                ? "Save changes"
-                : person
-                  ? "Save name"
-                  : found
-                    ? "Save found item"
-                    : lost
-                      ? "Save report"
-                      : "Register item"}
-          </Action>
-        ) : (
-          <button
-            className="primary"
-            disabled={task.busy || (!step && !name?.trim())}
-            onClick={() => {
-              if (batch && !step) {
-                const missing = list.findIndex((x) => !x.title?.trim());
-                if (missing >= 0) {
-                  pick(missing);
-                  return;
-                }
-              }
-              next(person ? 2 : step + 1);
-            }}
-          >
-            {step
-              ? "Review"
-              : person
-                ? "Review"
-                : batch && list.some((x) => !x.title?.trim())
-                  ? "Next item"
-                  : "Continue"}
-          </button>
-        )}
-      </div>
-    </div>
-  );
-}
+import { useState, useEffect } from "react";
+import { type Row, date, api, languages } from "./model";
+import { Media, Action, useTask } from "./common";
+import { Field } from "./setup";
+import { Student } from "./journey";
 function Progress({ step, titles }: { step: number; titles: string[] }) {
   useEffect(() => {
     document.querySelector("aside")?.scrollTo(0, 0);
@@ -641,10 +79,18 @@ export function Detail({ a, r }: { a: Row; r: Row }) {
         )}
       {!phase && (
         <>
-          {r.photo && (
-            <figure>
-              <img src={media(r.photo)} alt={r.title} />
-            </figure>
+          {r.photos?.length > 1 ? (
+            <div className="angles">
+              {r.photos.map((k: string) => (
+                <Media key={k} id={k} />
+              ))}
+            </div>
+          ) : (
+            r.photo && (
+              <figure>
+                <Media id={r.photo} alt={r.title} />
+              </figure>
+            )
           )}
           <p>
             {[
@@ -655,6 +101,7 @@ export function Detail({ a, r }: { a: Row; r: Row }) {
               r.color,
               r.brand,
               r.tags,
+              r.marks,
               r.label,
               r.notes,
             ]
@@ -665,6 +112,15 @@ export function Detail({ a, r }: { a: Row; r: Row }) {
             {date(r.created)} · {r.location || "No location"}
             {r.stored_at ? " · Stored at " + r.stored_at : ""}
           </small>
+          {r.kind === "person" && <Student a={a} r={r} />}
+          {found &&
+            !returned &&
+            !r.link &&
+            ["Unclaimed", "On hold"].includes(r.status) && (
+              <button onClick={() => a.show("convert", r.id)}>
+                Register as a new belonging
+              </button>
+            )}
           {!returned && (
             <div className="row actions">
               <button onClick={() => a.show("edit", r.id)}>Edit details</button>
@@ -699,7 +155,7 @@ export function Detail({ a, r }: { a: Row; r: Row }) {
                         className="line"
                         onClick={() => a.show("detail", other.id)}
                       >
-                        {other.photo && <img src={media(other.photo)} alt="" />}
+                        {other.photo && <Media id={other.photo} />}
                         {other.title} · {other.name || other.location} ·{" "}
                         {Math.round(m.score * 100)}%
                       </button>
@@ -848,7 +304,7 @@ export function Detail({ a, r }: { a: Row; r: Row }) {
                   <>
                     {Object.entries({
                       returned_to: "Collected by",
-                      verified_by: "Verified by",
+
                       handover_note: "Note or typed signature",
                     }).map(([k, l]) => (
                       <Field key={k} r={audit} set={fill} k={k} label={l} />
@@ -858,7 +314,7 @@ export function Detail({ a, r }: { a: Row; r: Row }) {
                       disabled={
                         !audit.returned_to?.trim() || !audit.verified_by?.trim()
                       }
-                      click={() => status("Returned", audit)}
+                      click={() => status("Returned", { ...audit, proof })}
                     >
                       Confirm return
                     </Action>
@@ -904,10 +360,7 @@ export function Messages({ a, start }: { a: Row; start: string }) {
       <p>{r.text}</p>
       {r.audio && (
         <>
-          <audio controls src={media(r.audio)} />
-          <a href={media(r.audio)} download="pickup.wav">
-            Download WAV
-          </a>
+          <Media id={r.audio} audio />
         </>
       )}
       <button onClick={() => a.copy(r.text)}>Copy for WhatsApp / SMS</button>

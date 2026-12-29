@@ -1,225 +1,526 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   ArrowRight,
   ChevronRight,
-  Plus,
-  Search,
   Camera,
-  HandHeart,
+  KeyRound,
   BookOpen,
+  Search,
+  HandHeart,
+  Plus,
+  UserRound,
+  School,
+  Download,
 } from "lucide-react";
-import { Action, useTask } from "./common";
-import { api, media, type Row } from "./model";
-function Start({ locked }: { locked: boolean }) {
-  const [user, set] = useState(""),
-    [password, type] = useState(""),
-    task = useTask();
+import { Action, Media, useTask } from "./common";
+import {
+  wid,
+  useSpace,
+  entry,
+  download,
+  defaults,
+  api,
+  upload,
+  presets,
+  saveSession,
+  type Row,
+} from "./model";
+export function Brand() {
   return (
+    <a href="./" className="brand">
+      <img src="./mark.svg" alt="" />
+      Foundry
+    </a>
+  );
+}
+export function Pass({ pass, name }: { pass: string; name: string }) {
+  return (
+    <div className="stack pass">
+      <small>Workspace code</small>
+      <b>{wid}</b>
+      <small>Private sign-in key for {name}</small>
+      <code>{pass}</code>
+      <button
+        onClick={() =>
+          download(
+            new Blob([
+              "Foundry\n" +
+                name +
+                "\n" +
+                entry() +
+                "\nWorkspace: " +
+                wid +
+                "\nPrivate sign-in key: " +
+                pass +
+                "\nKeep this file private.",
+            ]),
+            "Foundry-access.txt",
+          )
+        }
+      >
+        <Download />
+        Save sign-in details
+      </button>
+    </div>
+  );
+}
+export function Welcome({ enter }: { enter: () => void }) {
+  const [stage, go] = useState(wid ? "confirm" : "start"),
+    [room, setRoom] = useState<Row>({}),
+    [code, setCode] = useState(wid),
+    [preset, choose] = useState("Classroom"),
+    [name, setName] = useState(""),
+    [teacher, setTeacher] = useState(""),
+    [pass, type] = useState(""),
+    [role, setRole] = useState(""),
+    task = useTask();
+  function confirmRoom() {
+    task.run(async () => {
+      useSpace(code.trim().toUpperCase());
+      setRoom(await api("confirm"));
+      go("role");
+    });
+  }
+  useEffect(() => {
+    if (wid) confirmRoom();
+  }, []);
+  const sign = (role: string) =>
+    task.run(async () => {
+      const data = await api("login", { role, pass });
+      saveSession(data);
+      enter();
+    });
+  const field = (
+    title: string,
+    v: string,
+    set: (s: string) => void,
+    click: () => void,
+    placeholder: string,
+    password = false,
+  ) => (
     <form
-      className="paper stack signin"
+      className="stack"
       onSubmit={(e) => {
         e.preventDefault();
-        task.run(async () => {
-          await api("/login", { name: user, password });
-          if (new URLSearchParams(window.location.search).has("item"))
-            window.location.reload();
-          else window.location.replace("/");
-        });
+        click();
       }}
     >
-      <h2>Let’s get started</h2>
-      <label>
-        Your name
-        <input
-          maxLength={64}
-          autoComplete="name"
-          required
-          placeholder="How should we greet you?"
-          value={user}
-          onChange={(e) => set(e.target.value)}
-        />
-      </label>
-      {locked ? (
-        <label>
-          Staff password
-          <input
-            required
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => type(e.target.value)}
-          />
-        </label>
-      ) : (
-        <small>
-          Your name goes on pickup receipts. Anyone who can reach this site can
-          open the workspace.
-        </small>
-      )}
-      {task.issue}
-      <Action busy={task.busy} disabled={!user.trim()}>
-        {locked ? "Sign in" : "Continue"} <ArrowRight />
+      <h2>{title}</h2>
+      <input
+        autoFocus
+        required
+        aria-label={title}
+        maxLength={90}
+        type={password ? "password" : "text"}
+        placeholder={placeholder}
+        value={v}
+        onChange={(e) => set(e.target.value)}
+      />
+      <Action busy={task.busy} disabled={!v.trim()}>
+        {password ? "Sign in" : "Continue"}
+        <ArrowRight />
       </Action>
     </form>
   );
-}
-export function Welcome({ a }: { a: Row }) {
+  const back: Row = {
+    confirm: "start",
+    preset: "start",
+    name: "preset",
+    teacher: "name",
+    role: "confirm",
+    key: "role",
+  };
   return (
-    <main className="setup">
-      <div className="row">
-        <div className="brand">
-          <img src="/mark.svg" alt="" />
-          Foundry
+    <main className="book">
+      <Brand />
+      <div className="spread">
+        <div className="cover">
+          <p className="kicker">The lost &amp; found</p>
+          <h1>
+            Little things.
+            <br />
+            <em>Big relief.</em>
+          </h1>
+          <img
+            src="./belongings.svg"
+            alt="An illustrated school bag, lunch box and bottle"
+          />
         </div>
-        {a.user && <button onClick={a.logout}>Sign out</button>}
-      </div>
-      <div className="welcome">
-        <div className="intro stack">
-          <img className="drawing" src="/belongings.svg" alt="" />
-          <h1>{a.user ? "Welcome, " + a.user : "Lost & found"}</h1>
-          <p>
-            {a.user
-              ? "Choose where you’re working today."
-              : "Help everyday belongings find their way home."}
-          </p>
-        </div>
-        {a.user ? (
-          <section className="paper stack">
-            <h2>Choose your workspace</h2>
-            {a.spaces.map((s: Row) => (
+        <div className="chapter stack" key={stage}>
+          {stage === "start" && (
+            <>
+              <h2>Where do we start?</h2>
+              <p>Open your class or group with the code your teacher shared.</p>
               <button
-                key={s.id}
-                className="pickspace"
-                onClick={() => a.switchTo(s.id)}
+                disabled={task.busy}
+                className="primary"
+                onClick={() => go("confirm")}
               >
-                <b style={{ background: s.color }}>
-                  {s.name.slice(0, 2).toUpperCase()}
-                </b>
-                {s.name} {s.term}
-                <ChevronRight />
+                Enter workspace code <ArrowRight />
               </button>
-            ))}
-            <button onClick={() => a.switchTo("")}>
-              <Plus />
-              Set up a new workspace
-            </button>
-            {!a.spaces.some((s: Row) => s.demo) && (
-              <button className="link" onClick={a.demo}>
-                Try Demo Workspace
+              <button
+                disabled={task.busy}
+                className="link"
+                onClick={() => go("preset")}
+              >
+                <Plus />
+                Create a workspace as admin
               </button>
+              <button
+                className="link trial"
+                disabled={task.busy}
+                onClick={() =>
+                  task.run(async () => {
+                    const data = await api("/create", {
+                      config: {
+                        ...defaults("Classroom"),
+                        name: "Sample class · 4B",
+                      },
+                      name: "Anita",
+                    });
+                    saveSession(data);
+                    setTeacher("Anita");
+                    type(data.pass);
+                    try {
+                      const [owner] = await api("people", [
+                        { name: "Alex", group: "Blue table", language: "en" },
+                        { name: "Sam", group: "Red table" },
+                      ]);
+                      const shots = await Promise.all(
+                        ["00", "01"].map(
+                          async (n) =>
+                            (
+                              await upload(
+                                new File(
+                                  [
+                                    await (
+                                      await fetch("./" + n + ".jpg")
+                                    ).blob(),
+                                  ],
+                                  n + ".jpg",
+                                  { type: "image/jpeg" },
+                                ),
+                              )
+                            ).path,
+                        ),
+                      );
+                      await api("save", [
+                        {
+                          kind: "item",
+                          owner,
+                          title: "Blue bottle",
+                          brand: "Milton",
+                          category: "Bottles",
+                          color: "Blue",
+                          marks: "Yellow star",
+                          photos: [shots[0]],
+                          code: "LF-1042",
+                          question: "What’s on the underside?",
+                          answer: "green tape",
+                        },
+                        {
+                          kind: "item",
+                          owner,
+                          title: "Yellow backpack",
+                          category: "Bags",
+                          color: "Yellow",
+                          photos: [shots[1]],
+                        },
+                      ]);
+                      await api("save", [
+                        {
+                          kind: "found",
+                          title: "Blue bottle",
+                          color: "Blue",
+                          marks: "Yellow star",
+                          stored_at: "Shelf A",
+                          location: "Reading Corner",
+                          photos: [shots[0]],
+                        },
+                      ]);
+                    } finally {
+                      go("created");
+                    }
+                  })
+                }
+              >
+                {task.busy
+                  ? "Preparing your sample class…"
+                  : "Try a sample class →"}
+              </button>
+            </>
+          )}
+          {stage === "confirm" &&
+            field(
+              "What’s the workspace code?",
+              code,
+              setCode,
+              confirmRoom,
+              "12 characters",
             )}
-          </section>
-        ) : (
-          <Start locked={a.locked} />
-        )}
+          {stage === "preset" && (
+            <>
+              <small>1 / 3 · Admin setup</small>
+              <h2>Where will you use Foundry?</h2>
+              {Object.entries(presets).map(([k, [label]]) => (
+                <button
+                  className="route"
+                  key={k}
+                  onClick={() => {
+                    choose(k);
+                    go("name");
+                  }}
+                >
+                  {label}
+                  <ArrowRight />
+                </button>
+              ))}
+            </>
+          )}
+          {stage === "name" && (
+            <>
+              <small>2 / 3 · {presets[preset][0]}</small>
+              {field(
+                "Name your workspace",
+                name,
+                setName,
+                () => go("teacher"),
+                "e.g. Maple · Class 5B",
+              )}
+            </>
+          )}
+          {stage === "teacher" && (
+            <>
+              <small>3 / 3 · {name}</small>
+              {field(
+                "Who’s in charge?",
+                teacher,
+                setTeacher,
+                () =>
+                  task.run(async () => {
+                    const data = await api("/create", {
+                      config: { ...defaults(preset), name },
+                      name: teacher,
+                    });
+                    saveSession(data);
+                    type(data.pass);
+                    go("created");
+                  }),
+                "Your name",
+              )}
+              <p>Only you can add students and register belongings.</p>
+            </>
+          )}
+          {stage === "created" && (
+            <>
+              <h2>Keep your key safe.</h2>
+              <p>
+                Save this now. You’ll need it to sign in again. Share only the
+                workspace code with your class.
+              </p>
+              <Pass pass={pass} name={teacher} />
+              <button className="primary" onClick={enter}>
+                Open my workspace <ArrowRight />
+              </button>
+            </>
+          )}
+          {stage === "role" && (
+            <>
+              <small>{wid} · Workspace confirmed</small>
+              <h2>{room.name}</h2>
+              <p>How are you joining?</p>
+              {["Admin", "Student / user", "Guest · I found something"].map(
+                (label, i) => (
+                  <button
+                    className="route"
+                    key={label}
+                    disabled={task.busy || (i === 2 && !room.ready)}
+                    onClick={() => {
+                      type("");
+                      if (i === 2) sign("guest");
+                      else {
+                        setRole(i ? "student" : "admin");
+                        go("key");
+                      }
+                    }}
+                  >
+                    {[<School />, <UserRound />, <Camera />][i]}
+                    {label}
+                    <ArrowRight />
+                  </button>
+                ),
+              )}
+              {!room.ready && (
+                <small>
+                  Guest reporting opens once the first belonging is registered.
+                </small>
+              )}
+            </>
+          )}
+          {stage === "key" && (
+            <>
+              <small>
+                {room.name} · {role}
+              </small>
+              {field(
+                "Your sign-in key",
+                pass,
+                type,
+                () => sign(role),
+                "Paste your private key",
+                true,
+              )}
+              <small>
+                <KeyRound />{" "}
+                {role === "student"
+                  ? "Ask your teacher for your personal key."
+                  : "Use the admin key saved during setup."}
+              </small>
+            </>
+          )}
+          {task.issue}
+          {back[stage] && (
+            <button
+              className="link back"
+              disabled={task.busy}
+              onClick={() => task.run(async () => go(back[stage]))}
+            >
+              ← Back
+            </button>
+          )}
+        </div>
       </div>
     </main>
   );
 }
 export function Home({ a }: { a: Row }) {
-  const open: Row[] = a
-    .all("found")
-    .filter((r: Row) => ["On hold", "Unclaimed"].includes(r.status));
-  const tasks = [
-    [
-      "I found something",
-      "Take a photo and note where you put it.",
-      Camera,
-      () => a.show("found"),
-    ],
-    [
-      "Someone lost something",
-      "Describe it and check for possible matches.",
-      Search,
-      () => a.show("lost"),
-    ],
-    [
-      "Return an item",
-      "Find it, check ownership and record pickup.",
-      HandHeart,
-      () => a.show("pickup"),
-    ],
-    [
-      "Register a belonging",
-      "Save a name, photo and printable label.",
-      BookOpen,
-      () => a.show("item"),
-    ],
+  const admin = a.role === "admin",
+    items = a.all("item"),
+    people = a.all("person");
+  const first = !people.length;
+  const actions = [
+    ["I found something", Camera, "found"],
+    ["I lost something", Search, "lost"],
+    ...(admin
+      ? ([
+          ["Return an item", HandHeart, "pickup"],
+          ["Register a belonging", BookOpen, "item"],
+        ] as const)
+      : []),
   ] as const;
+  const pending = a
+    .all("found")
+    .filter((x: Row) => ["On hold", "Unclaimed"].includes(x.status));
   return (
     <>
-      <section className="hello">
-        <div>
-          <p>
-            {new Date().toLocaleDateString("en-IN", {
-              weekday: "long",
-              day: "numeric",
-              month: "long",
-            })}
-          </p>
+      <div className="spread daily">
+        <div className="cover">
+          <p className="kicker">{a.c.name}</p>
           <h1>
-            Good{" "}
-            {new Date().getHours() < 12
-              ? "morning"
-              : new Date().getHours() < 17
-                ? "afternoon"
-                : "evening"}
-            , {a.user}
-            <span className="period">.</span>
+            Hello,
+            <br />
+            <em>{a.user}!</em>
           </h1>
-          <h2>What would you like to do?</h2>
+          <img src="./belongings.svg" alt="" />
         </div>
-        <img src="/belongings.svg" alt="" />
-      </section>
-      <div className="choices">
-        {tasks.map(([title, desc, Icon, click]) => (
-          <button key={title} onClick={click}>
-            <Icon />
-            <span>
-              <strong>{title}</strong>
-              <small>{desc}</small>
-            </span>
-            <ArrowRight />
-          </button>
-        ))}
-      </div>
-      <div className="row shelfTitle">
-        <h2>Waiting for pickup</h2>
-        <button className="link" onClick={() => a.go(1)}>
-          See all finds <ArrowRight />
-        </button>
-      </div>
-      {!open.length ? (
-        <p>When you log a find, it will appear here until it goes home.</p>
-      ) : (
-        <div className="waiting">
-          {open
-            .sort(
-              (x, y) =>
-                Number(y.status === "On hold") -
-                  Number(x.status === "On hold") || y.created - x.created,
-            )
-            .slice(0, 4)
-            .map((r) => (
-              <button key={r.id} onClick={() => a.show("detail", r.id)}>
-                {r.photo ? <img src={media(r.photo)} alt="" /> : <Camera />}
-                <span>
-                  {r.title}
-                  <small>
-                    {r.stored_at
-                      ? "Stored in " + r.stored_at
-                      : r.location || r.status}
-                  </small>
-                </span>
-                <ChevronRight />
+        <div className="chapter stack">
+          {admin && !items.length ? (
+            <>
+              <small>
+                Step {first ? "1" : "2"} of 2 · Set up your register
+              </small>
+              <h2>
+                {first ? "Who’s in your group?" : "Let’s add a belonging."}
+              </h2>
+              <p>
+                {first
+                  ? "Start with one name or import your list. Each person gets a private collection."
+                  : "Choose the owner, take photos from different sides and check the details. This unlocks reporting."}
+              </p>
+              <button
+                className="primary"
+                onClick={() => a.show(first ? "person" : "item")}
+              >
+                {first ? "Add a student" : "Register a belonging"}
+                <ArrowRight />
               </button>
-            ))}
+              {!first && (
+                <button className="link" onClick={() => a.show("person")}>
+                  + Add another student
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              <h2>{admin ? "What happened today?" : "My belongings"}</h2>
+              {!admin && (
+                <>
+                  {items.length ? (
+                    items.map((x: Row) => (
+                      <button
+                        className="route"
+                        key={x.id}
+                        onClick={() => a.show("mine", x.id)}
+                      >
+                        <Media id={x.photo} />
+                        {x.title}
+                        <ChevronRight />
+                      </button>
+                    ))
+                  ) : (
+                    <p>
+                      Your teacher can register items for you. They’ll appear
+                      here.
+                    </p>
+                  )}
+                </>
+              )}
+              {a.ready &&
+                actions.map(([label, Icon, k]) => (
+                  <button key={k} className="route" onClick={() => a.show(k)}>
+                    <Icon />
+                    {label}
+                    <ArrowRight />
+                  </button>
+                ))}
+            </>
+          )}
         </div>
+      </div>
+      {admin ? (
+        <>
+          <div className="row shelfTitle">
+            <h2>Waiting for pickup · {pending.length}</h2>
+            <button className="link" onClick={() => a.go(1)}>
+              All finds →
+            </button>
+          </div>
+          {pending.slice(0, 5).map((x: Row) => (
+            <button
+              key={x.id}
+              className="route"
+              onClick={() => a.show("detail", x.id)}
+            >
+              <Media id={x.photo} />
+              {x.title}
+              <small>
+                {x.stored_at || x.location} · {x.status}
+              </small>
+              <ChevronRight />
+            </button>
+          ))}
+          <details className="summary">
+            <summary>Activity & totals</summary>
+            {a.overview}
+          </details>
+        </>
+      ) : (
+        a.all("lost").map((x: Row) => (
+          <p key={x.id}>
+            Lost report · {x.title} · {x.status}
+          </p>
+        ))
       )}
-      <details className="summary">
-        <summary>View activity and totals</summary>
-        {a.overview}
-      </details>
     </>
   );
 }
@@ -256,7 +557,7 @@ export function Pickup({ a }: { a: Row }) {
           key={r.id}
           onClick={() => a.show("return", r.id)}
         >
-          {r.photo && <img src={media(r.photo)} alt="" />}
+          {r.photo && <Media id={r.photo} />}
           <strong>
             {r.title}
             <small>

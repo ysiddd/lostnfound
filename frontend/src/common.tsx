@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import { Mic, X, Square, Upload, LoaderCircle, Camera } from "lucide-react";
-import { upload } from "./model";
+import { upload, request, entry } from "./model";
 export function useTask() {
   const [busy, set] = useState(false),
     [error, fail] = useState("");
@@ -156,21 +156,30 @@ export function Voice({
 export function Drop({
   onFiles,
   multi = false,
+  onBusy,
 }: {
   onFiles: (s: string[]) => void;
   multi?: boolean;
+  onBusy?: (busy: boolean) => void;
 }) {
   const task = useTask(),
     input = useRef<HTMLInputElement>(null),
     camera = useRef<HTMLInputElement>(null);
   function receive(files: FileList | null) {
     if (!files?.length) return;
-    task.run(async () => {
-      if (files.length > (multi ? 3 : 1))
-        throw Error(multi ? "Choose up to three angles." : "Choose one photo.");
-      const paths = await Promise.all(Array.from(files).map((f) => upload(f)));
-      onFiles(paths.map((p) => p.path));
-    });
+    onBusy?.(true);
+    task
+      .run(async () => {
+        if (files.length > (multi ? 6 : 1))
+          throw Error(multi ? "Choose up to six angles." : "Choose one photo.");
+        const paths = await Promise.all(
+          Array.from(files).map((f) => upload(f)),
+        );
+        onFiles(paths.map((p) => p.path));
+        if (input.current) input.current.value = "";
+        if (camera.current) camera.current.value = "";
+      })
+      .finally(() => onBusy?.(false));
   }
   return (
     <div
@@ -203,11 +212,7 @@ export function Drop({
           onClick={() => input.current?.click()}
         >
           <Upload />
-          {task.busy
-            ? "Uploading…"
-            : multi
-              ? "Choose 1–3 angles"
-              : "Upload photo"}
+          {task.busy ? "Uploading…" : multi ? "Choose photos" : "Upload photo"}
         </button>
         <button type="button" onClick={() => camera.current?.click()}>
           <Camera />
@@ -289,4 +294,57 @@ export function Drawer({
       </aside>
     </div>
   );
+}
+
+export function Media({
+  id,
+  alt = "",
+  audio = false,
+}: {
+  id: string;
+  alt?: string;
+  audio?: boolean;
+}) {
+  const [url, set] = useState("");
+  useEffect(() => {
+    let active = true,
+      src = "";
+    set("");
+    request("media/" + id)
+      .then((x) => x.blob())
+      .then((b) => {
+        if (active) {
+          src = URL.createObjectURL(b);
+          set(src);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      if (src) URL.revokeObjectURL(src);
+    };
+  }, [id]);
+  return audio ? (
+    <>
+      <audio src={url || undefined} controls />
+      {url && (
+        <a href={url} download="pickup.wav">
+          Download WAV
+        </a>
+      )}
+    </>
+  ) : (
+    <img src={url || undefined} alt={alt} />
+  );
+}
+import QRCode from "qrcode";
+export function QR({ code }: { code: string }) {
+  const [url, set] = useState("");
+  useEffect(() => {
+    QRCode.toDataURL(entry() + "&item=" + encodeURIComponent(code), {
+      width: 320,
+      margin: 2,
+    }).then(set);
+  }, [code]);
+  return <img src={url || undefined} alt={"QR for " + code} />;
 }
