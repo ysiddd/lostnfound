@@ -1,15 +1,6 @@
 import { useState, useEffect, useRef, type ReactNode } from "react";
-import {
-  RotateCcw,
-  Mic,
-  Square,
-  Upload,
-  MapPin,
-  LoaderCircle,
-  Camera,
-} from "lucide-react";
-import { upload, type State } from "./model";
-import type { mount } from "./campus";
+import { Mic, X, Square, Upload, LoaderCircle, Camera } from "lucide-react";
+import { upload } from "./model";
 export function useTask() {
   const [busy, set] = useState(false),
     [error, fail] = useState("");
@@ -62,50 +53,6 @@ export function Action({
         children
       )}
     </button>
-  );
-}
-export function Zone({
-  data,
-  value,
-  onChange,
-}: {
-  data: State;
-  value: string;
-  onChange: (z: string) => void;
-}) {
-  return (
-    <select
-      aria-label="Campus zone"
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-    >
-      {data.zones.map((z) => (
-        <option key={z}>{z}</option>
-      ))}
-    </select>
-  );
-}
-export function Language({
-  data,
-  value,
-  onChange,
-}: {
-  data: State;
-  value: string;
-  onChange: (z: string) => void;
-}) {
-  return (
-    <select
-      aria-label="Language"
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-    >
-      {Object.entries(data.languages).map(([k, l]) => (
-        <option key={k} value={k}>
-          {l}
-        </option>
-      ))}
-    </select>
   );
 }
 export function Voice({
@@ -274,173 +221,72 @@ export function Drop({
     </div>
   );
 }
-const positions = [
-  [13, 18],
-  [50, 14],
-  [86, 18],
-  [50, 40],
-  [14, 48],
-  [84, 56],
-  [17, 77],
-  [51, 83],
-];
-export function Campus({
-  data,
-  zone,
-  select,
-  mini = false,
+export function Drawer({
+  title,
+  children,
+  close,
+  wide,
 }: {
-  data: State;
-  zone: string;
-  select: (s: string) => void;
-  mini?: boolean;
+  title: string;
+  children: ReactNode;
+  close: () => void;
+  wide: boolean;
 }) {
-  const [flat, toggle] = useState(mini),
-    [fallback, fail] = useState(false),
-    [ready, set] = useState(false);
-  const host = useRef<HTMLDivElement>(null),
-    canvas = useRef<HTMLCanvasElement>(null),
-    scene = useRef<ReturnType<typeof mount> | null>(null);
-  const ref = useRef({ select, zone, data });
-  ref.current = { select, zone, data };
-  const selected = data.zones.indexOf(zone);
-  function choose(i: number) {
-    const { zone, select, data } = ref.current;
-    select(data.zones[i] === zone ? "" : data.zones[i] || "");
-  }
+  const drawer = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (flat) return;
-    let canceled = false;
-    const element = canvas.current!;
-    const failed = () => {
-      fail(true);
-      toggle(true);
-    };
-    if (!element.getContext("webgl2", { alpha: true, antialias: true })) {
-      failed();
-      return;
+    const focus = document.activeElement as HTMLElement;
+    document.body.style.overflow = "hidden";
+    const el = drawer.current!;
+    (
+      el.querySelector<HTMLElement>(".quick input") ||
+      el.querySelector("button")
+    )?.focus();
+    function trap(e: KeyboardEvent) {
+      if (e.key !== "Tab") return;
+      const targets = [
+        ...el.querySelectorAll<HTMLElement>(
+          "a,button:not(:disabled),input:not([hidden]),select,textarea,audio,summary",
+        ),
+      ].filter((x) => x.offsetWidth);
+      const start = targets[0],
+        end = targets.at(-1);
+      if (e.shiftKey && document.activeElement === start) {
+        e.preventDefault();
+        end?.focus();
+      } else if (!e.shiftKey && document.activeElement === end) {
+        e.preventDefault();
+        start.focus();
+      }
     }
-    element.addEventListener("webglcontextlost", failed);
-    import("./campus")
-      .then((m) => {
-        if (canceled) return;
-        scene.current = m.mount(host.current!, element, choose);
-        scene.current.choose(ref.current.data.zones.indexOf(ref.current.zone));
-        set(true);
-      })
-      .catch(failed);
+    el.addEventListener("keydown", trap);
     return () => {
-      canceled = true;
-      scene.current?.destroy();
-      scene.current = null;
-      set(false);
-      element.removeEventListener("webglcontextlost", failed);
+      document.body.style.overflow = "";
+      el.removeEventListener("keydown", trap);
+      focus?.focus();
     };
-  }, [flat]);
-  useEffect(() => scene.current?.choose(selected), [selected]);
+  }, []);
   return (
-    <section className={"map " + (mini ? "mini" : "")}>
-      {!mini && (
-        <div className="row maphead">
-          <h2>School map</h2>
-          <div className="row tools">
-            <div className="seg">
-              <button
-                disabled={fallback}
-                className={flat ? "" : "active"}
-                onClick={() => toggle(false)}
-              >
-                3D
-              </button>
-              <button
-                className={flat ? "active" : ""}
-                onClick={() => toggle(true)}
-              >
-                2D
-              </button>
-            </div>
-            <button
-              className="icon"
-              aria-label="Reset camera"
-              onClick={() => select("")}
-            >
-              <RotateCcw />
-            </button>
-          </div>
+    <div
+      className="veil"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) close();
+      }}
+    >
+      <aside
+        ref={drawer}
+        className={wide ? "wide" : ""}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+      >
+        <div className="row drawerhead">
+          <h2>{title}</h2>
+          <button className="icon" aria-label="Close" onClick={close}>
+            <X />
+          </button>
         </div>
-      )}
-      <div ref={host} className={"scene " + (flat ? "flat" : "")}>
-        {flat ? (
-          <svg viewBox="0 0 500 300" preserveAspectRatio="none">
-            <rect x="3" y="3" width="494" height="294" rx="18" fill="#d9e5c2" />
-            <path
-              d="M5 112H494M123 4V295M360 4V295M6 202H490"
-              stroke="#fcf7e9"
-              strokeWidth="18"
-            />
-            {positions.map(([x, y], i) => (
-              <rect
-                key={i}
-                x={x * 5 - 55}
-                y={y * 3 - 30}
-                width="110"
-                height="60"
-                rx="8"
-                fill={
-                  i === selected ? "#efb499" : i === 5 ? "#9bc3ac" : "#f9ecd3"
-                }
-                stroke="#bfae8f"
-                onClick={() => choose(i)}
-              />
-            ))}
-          </svg>
-        ) : (
-          <canvas ref={canvas} aria-label="Interactive campus model" />
-        )}
-        {data.zones.map((z, i) => {
-          const count = data.reports.filter(
-            (r) => r.zone === z && r.status !== "returned",
-          ).length;
-          return (
-            <button
-              key={z}
-              aria-label={z + " · " + count + " open"}
-              className={
-                "pin " +
-                (count ? "open " : "") +
-                (i === selected ? "selected" : "")
-              }
-              style={
-                flat
-                  ? { left: positions[i][0] + "%", top: positions[i][1] + "%" }
-                  : { visibility: ready ? "visible" : "hidden" }
-              }
-              onClick={() => choose(i)}
-            >
-              <span>{z}</span>
-              {!!count && !mini && <b>{count}</b>}
-            </button>
-          );
-        })}
-        {!flat && !ready && <div className="loading">Loading campus…</div>}
-      </div>
-      {!mini && (
-        <div className="mapfoot">
-          <MapPin />
-          {zone ? "Showing " + zone : "Select a location to filter found items"}
-          {zone ? (
-            <button className="link" onClick={() => select("")}>
-              Show all
-            </button>
-          ) : (
-            <span className="mode">
-              <i className={"dot " + (data.live ? "green" : "")} />
-              {data.live ? "Sarvam AI" : "Local CLIP"}
-              {data.students.some((s) => s.sample) ? " · Sample data" : ""}
-            </span>
-          )}
-        </div>
-      )}
-    </section>
+        <div className="drawerbody">{children}</div>
+      </aside>
+    </div>
   );
 }

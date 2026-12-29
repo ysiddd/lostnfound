@@ -1,232 +1,238 @@
-import io
-import os
-import tempfile
+import inspect
 from unittest.mock import patch
 
-import numpy as np
 import pytest
 from fastapi.testclient import TestClient
-from PIL import Image
+
+from . import db, sarvam
+from .main import app
 
 
-@pytest.fixture(scope="module")
-def client():
-    with (
-        tempfile.TemporaryDirectory() as folder,
-        patch.dict(
-            os.environ,
-            DATA_DIR=folder,
-            SARVAM_API_KEY="",
-            SEED_DEMO="1",
-            STAFF_PASSWORD="",
+@pytest.fixture
+def web(tmp_path, monkeypatch):
+    monkeypatch.setattr(db, "DATA", tmp_path)
+    monkeypatch.setattr(sarvam, "KEY", "")
+    monkeypatch.delenv("STAFF_PASSWORD", raising=False)
+    with TestClient(app) as client:
+        yield client
+
+
+def cfg(**kw):
+    return dict(
+        name="Shared",
+        preset="Family",
+        locations=["Room"],
+        categories=["Bag"],
+        bins=["Tray"],
+        archived={},
+        days=14,
+        **kw,
+    )
+
+
+def new(web, **kw):
+    key = web.post("/api/workspaces", json={"config": cfg(**kw)}).json()
+    return f"/api/w/{key}/"
+
+
+def state(web, url):
+    return web.get(url + "state").json()["records"]
+
+
+def save(web, url, kind, **kw):
+    res = web.post(url + "save", json=[dict(kind=kind, **kw)])
+    assert res.status_code == 200, res.text
+    return res.json()[0]
+
+
+def test_setup(web):
+    assert web.get("/api/workspaces").json() == []
+    url = new(web)
+    assert state(web, url) == []
+    c = cfg()
+    c.update(
+        preset="Classroom",
+        person="Student",
+        locations=["Desk", "Shelf"],
+        categories=["Hat"],
+        bins=["Cupboard"],
+    )
+    assert web.post(url + "config", json=dict(config=c)).is_success
+    save(
+        web,
+        url,
+        "found",
+        title="Purple hat",
+        location="Desk",
+        stored_at="Cupboard",
+        category="Hat",
+    )
+    c.update(locations=["Table"], categories=["Cap"], archived={"bins": ["Cupboard"]})
+    web.post(
+        url + "config",
+        json=dict(
+            config=c,
+            renames=[["location", "Desk", "Table"], ["category", "Hat", "Cap"]],
         ),
-    ):
-        from .main import app
-
-        with TestClient(app) as c:
-            yield c
-
-
-def test_views(client):
-    from . import vision as v
-
-    a = v.image("/samples/00.jpg")
-    assert abs(np.linalg.norm(a) - 1) < 1e-6
-    assert a @ v.image("/samples/20.jpg") > a @ v.image("/samples/23.jpg")
-    assert len(v.index.search(a)) == 10
+    )
+    assert state(web, url)[0]["location"] == "Table"
+    assert state(web, url)[0]["category"] == "Cap"
+    assert web.get("/api/workspaces").json()[0]["person"] == "Student"
 
 
-def test_twins_and_rejection(client):
-    for photo, name in [("00", "Aarav Shah"), ("10", "Diya Rao"), ("01", None)]:
-        key = client.post(
-            "/api/scan", json=dict(path=f"/samples/{photo}.jpg", zone="Middle Wing")
-        ).json()["code"]
-        assert client.get("/api/jobs/" + key).json()["done"]
-        state = client.get("/api/state").json()
-        r = next(r for r in state["reports"] if r["code"] == key)
-        if name:
-            item = next(i for i in state["items"] if i["code"] == r["item"])
-            assert (
-                next(s["name"] for s in state["students"] if s["id"] == item["student"])
-                == name
-            )
-        else:
-            assert r["status"] == "unclaimed" and not r["item"]
-
-
-def test_lost(client):
-    from . import vision as v
-
-    assert v.text("a yellow backpack") @ v.image("/samples/01.jpg") > v.text(
-        "a yellow backpack"
-    ) @ v.image("/samples/03.jpg")
-    res = client.post(
-        "/api/lost",
-        json=dict(reporter="Sample", zone="Bus Bay", description="yellow backpack"),
+def test_csv(web):
+    url = new(web)
+    entries = web.post(
+        "/api/csv", files={"file": ("x.csv", "name,group,language\nSample,B,mr")}
     ).json()
-    state = client.get("/api/state").json()
+    assert web.post(url + "people", json=entries).is_success
+    assert state(web, url)[0]["language"] == "mr"
+
+
+def test_scope_and_qr(web):
+    a = new(web)
+    b = new(web)
+    key = save(web, a, "item", title="Hat", code="LF-1042")
+    assert web.get(a + "items/by-code/lf-1042").json()["id"] == key
+    assert web.get(a + "qr/LF-1042").content.startswith(b"\x89PNG")
+    assert web.get(b + "items/by-code/LF-1042").status_code == 422
     assert (
-        next(r for r in state["reports"] if r["code"] == res["matches"][0]["code"])[
-            "photo"
-        ]
-        == "/samples/01.jpg"
+        web.post(b + "status", json=dict(ids=[key], status="Archived")).status_code
+        == 422
+    )
+    assert not state(web, b)
+    assert (
+        web.post(
+            a + "save", json=[dict(kind="item", title="Dup", code="LF-1042")]
+        ).status_code
+        == 422
     )
 
 
-def test_batch_and_qr(client):
-    from . import vision as v
+def test_matching_handover(web):
+    u = new(web)
+    fields = dict(
+        title="Orange bag", location="Room", category="Bag", color="orange", tags="moon"
+    )
+    key = save(web, u, "item", **fields, answer="lime ribbon")
+    f = save(web, u, "found", **fields, stored_at="Tray")
+    assert state(web, u)[0]["matches"][0]["confident"]
+    assert "lime ribbon" not in web.get(u + "state").text
+    save(web, u, "lost", title="Orange bag")
+    assert state(web, u)[0]["matches"][0]["id"] == f
 
-    path = "/samples/desk.jpg"
-    items = client.post("/api/analyze", json=dict(path=path, batch=True)).json()[
-        "items"
+    def change(action, **kw):
+        return web.post(u + "status", json=dict(ids=[f], status=action, **kw))
+
+    change("On hold", link=key)
+    audit = dict(verified_by="B", returned_to="A", handover_note="Signed")
+    assert change("Returned", **audit).status_code == 422
+    assert (
+        web.post(u + "check", json=dict(id=f, reply="wrong")).json()["verdict"]
+        == "MISMATCH"
+    )
+    assert (
+        web.post(u + "check", json=dict(id=f, reply="lime ribbon")).json()["verdict"]
+        == "VERIFIED"
+    )
+    assert change("Returned", **audit).is_success
+    assert "Signed" in web.get(u + "export/handover").text
+    assert change("Unclaimed").is_success
+    assert any(r["kind"] == "handover" and r["returned_at"] for r in state(web, u))
+
+
+def test_archive_reset(web):
+    a = new(web, demo=True)
+    b = new(web)
+    rows = state(web, a)
+    old = [
+        r["id"]
+        for r in rows
+        if r.get("status") == "Unclaimed" and db.now() - r["created"] > 14 * 86400
     ]
-    assert len(items) == 6
-    result = client.post(
-        "/api/items", json=dict(student=1, zone="Library", items=items, paths=[path])
-    ).json()
-    key = result["codes"][0]
-    assert len(result["codes"]) == 6
-    row = client.get("/api/items/by-code/" + key).json()
-    assert row["profile"]["title"] == "Polka dot pouch"
-    assert "facts" not in row["profile"]
-    assert Image.open(io.BytesIO(client.get("/api/qr/" + key).content)).format == "PNG"
-    state = client.get("/api/state").json()
-    view = next(i for i in state["items"] if i["code"] == key)["views"][0]
-    assert Image.open(v.photo(view["crop"])).width < Image.open(v.photo(path)).width / 2
-    assert len(v.index.search(v.image(path))) == 16
+    assert len(old) == 1
+    assert web.post(a + "status", json=dict(ids=old, status="Archived")).is_success
+    assert any(x.get("status") == "Archived" for x in state(web, a))
+    assert web.post(a + "reset", json=dict(confirm=a.split("/")[-2])).is_success
+    assert web.get(a + "state").status_code == 422
+    assert not state(web, b)
 
 
-def test_claim_guard(client):
-    state = client.get("/api/state")
-    assert "green tape underneath" not in state.text
-    r = next(r for r in state.json()["reports"] if r["photo"] == "/samples/00.jpg")
-    route = "/api/reports/" + r["code"]
-    for answer, expected in [
-        ("purple", "MISMATCH"),
-        ("tape", "NEEDS_SECOND_CHECK"),
-        ("green tape underneath", "VERIFIED"),
+def test_backup_media(web):
+    u = new(web)
+    data = (db.ROOT / "backend/samples/desk.jpg").read_bytes()
+    path = web.post(u + "photo", files={"file": ("a.jpg", data)}).json()["path"]
+    save(web, u, "item", title="Case", photo=path, box=[0, 0, 32, 50], answer="answer")
+    key = state(web, u)[0]["photo"]
+    assert key != path
+    backup = web.get(u + "backup").json()
+    v = "/api/w/" + web.post("/api/import", json=backup).json() + "/"
+    assert web.get(v + "media/" + key).content == web.get(u + "media/" + key).content
+    assert state(web, u) == state(web, v)
+    assert web.get(new(web) + "media/" + key).status_code == 422
+
+
+def test_sdk(web):
+    u = new(web)
+    from sarvamai import SarvamAI
+
+    c = SarvamAI(api_subscription_key="test")
+    for fn, args in [
+        (c.chat.completions_v2, "response_format messages"),
+        (c.doc_ai.parse, "file output_format content_type auto_orient"),
+        (c.speech_to_text.transcribe, "keyterms model"),
+        (c.text.translate, "mode"),
+        (c.text_to_speech.convert, "speaker language_code"),
     ]:
-        assert client.post(route + "/return", json={}).status_code == 422
-        assert (
-            client.post(route + "/verify", json=dict(answer=answer)).json()["verdict"]
-            == expected
-        )
-    assert client.post(route + "/return", json={}).json()["receipt"]
-    assert client.post(route + "/return", json={}).status_code == 422
+        assert set(args.split()) <= set(inspect.signature(fn).parameters)
+    save(web, u, "person", name="Test Person")
+    with (
+        patch.object(sarvam, "SarvamAI", return_value=c),
+        patch.object(sarvam, "chat", return_value={"ok": True}),
+    ):
+        assert web.post(u + "key", json={"key": "test"}).is_success
+        with patch.object(
+            c.speech_to_text, "transcribe", side_effect=TimeoutError()
+        ) as call:
+            assert (
+                web.post(u + "voice", files={"file": ("x.wav", b"x")}).status_code
+                == 422
+            )
+            assert call.call_args.kwargs["keyterms"] == ["Room", "Bag", "Test Person"]
+    assert not web.get(new(web) + "state").json()["live"]
 
 
-def test_fallback(client, monkeypatch):
-    from . import profiles, sarvam
-
-    def fail(**kwargs):
-        raise TimeoutError
-
-    monkeypatch.setattr(sarvam, "SarvamAI", fail)
-    monkeypatch.setattr(sarvam, "KEY", "fake-test-value")
-    monkeypatch.setattr(sarvam, "enabled", True)
-    assert profiles.analyze("/samples/10.jpg")[1] == "Sample annotations"
-    assert client.get("/api/traces").json()[1]["note"].startswith("TimeoutError")
-    assert (
-        client.post("/api/voice", files={"file": ("voice.wav", b"abc")}).status_code
-        == 422
+def test_search_and_privacy(web):
+    u = new(web)
+    key = save(
+        web,
+        u,
+        "item",
+        title="Pouch",
+        tags="golden sun",
+        category="Bag",
+        location="Room",
+        answer="secret string",
     )
-    assert "fake-test-value" not in client.get("/api/state").text
+    assert web.get(u + "search?q=golden&location=Room&category=Bag").json() == [key]
+    for args in ["q=secret", "location=Other", "before=1"]:
+        assert not web.get(u + "search?" + args).json()
+    assert web.get(new(web) + "search?q=golden").json() == []
 
 
-def test_roster_atomic(client):
-    csv = "name,grade,roll,wing\nDemo,3B,71,Primary Wing\n"
-    assert (
-        client.post(
-            "/api/roster",
-            files={"file": ("names.csv", csv + "Demo,3B,71,Primary Wing\n")},
-        ).status_code
-        == 409
+def test_bulk_and_late_match(web):
+    u = new(web)
+    ids = [
+        save(web, u, "found", title="Pine case", tags="keyring", color="green")
+        for i in range(2)
+    ]
+    save(web, u, "item", title="Pine case", tags="keyring", color="green")
+    assert all(
+        r["matches"][0]["confident"] for r in state(web, u) if r["kind"] == "found"
     )
-    assert (
-        client.post("/api/roster", files={"file": ("names.csv", csv)}).json()["count"]
-        == 1
+    save(web, u, "item", title="Pine case", tags="keyring", color="green")
+    assert all(
+        not r["matches"][0]["confident"] for r in state(web, u) if r["kind"] == "found"
     )
-    assert (
-        client.post("/api/photo", files={"file": ("bad.jpg", b"abc")}).status_code
-        == 422
-    )
-
-
-def test_identical_views_abstain(client):
-    from . import match, profiles, service
-    from . import vision as v
-
-    for i in (1, 2):
-        service.save_items(
-            [
-                service.prepare(
-                    i,
-                    "Bus Bay",
-                    dict(profiles.queries["01"], facts="A mark inside"),
-                    ["/samples/01.jpg"],
-                )
-            ]
-        )
-    assert not match.score(
-        profiles.queries["01"], v.image("/samples/01.jpg"), "Bus Bay", local=True
-    )[1]
-
-
-def test_staff_gate(client, monkeypatch):
-    monkeypatch.setenv("STAFF_PASSWORD", "test-secret")
-    assert client.get("/health").status_code == 200
-    assert client.get("/api/state").status_code == 401
-    assert client.get("/api/state", auth=("staff", "test-secret")).status_code == 200
-    assert client.get("/media/file.jpg").status_code == 401
-
-
-def test_private_question_scope(client):
-    from . import match
-
-    facts = ["green tape underneath", "two dots inside cap"]
-    questions = match.private_questions(facts, True)
-    assert "underside" in questions[0] and "cap" in questions[1]
-    assert not any("green" in q or "dots" in q for q in questions)
-
-
-def test_multiple_angles(client):
-    from . import profiles, service
-    from . import vision as v
-
-    paths = ["/samples/03.jpg", "/samples/11.jpg", "/samples/00.jpg"]
-    prepared = service.prepare(
-        1, "Library", dict(profiles.queries["03"], facts="black pouch"), paths
-    )
-    service.save_items([prepared])
-    key = prepared[0][0]
-    views = np.stack([v.image(p) for p in paths])
-    q = views[0]
-    assert v.index.search(q)[key] == pytest.approx(
-        0.6 + 0.4 * (q @ v.unit(views.mean(axis=0))), abs=1e-5
-    )
-
-
-def test_photos_arriving_later(client):
-    from . import db, service
-
-    report = client.post(
-        "/api/lost",
-        json={
-            "reporter": "Test",
-            "zone": "Bus Bay",
-            "description": "orange basketball",
-        },
-    ).json()
-    key = db.code("F")
-    service.scan(key, "/samples/13.jpg", "Bus Bay")
-    state = client.get("/api/state").json()
-    found = next(r for r in state["lost"] if r["code"] == report["code"])
-    assert any(x["code"] == key for x in found["matches"])
-    assert client.post("/api/reports/" + key + "/return", json={}).status_code == 422
-    assert (
-        client.post(
-            "/api/reports/" + key + "/return",
-            json={"proof": "Dated photograph checked by two staff members"},
-        ).status_code
-        == 200
-    )
+    assert web.post(u + "status", json={"ids": ids, "status": "Donated"}).is_success
+    assert len(web.get(u + "search?status=Donated").json()) == 2

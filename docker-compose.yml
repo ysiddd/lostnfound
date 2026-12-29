@@ -1,17 +1,13 @@
 services:
-  campusfind:
+  foundry:
     build:
       context: .
-      args:
-        VISION_MODEL: ${VISION_MODEL:-clip-int8}
     environment:
       STAFF_PASSWORD: ${STAFF_PASSWORD:-}
       SARVAM_API_KEY: ${SARVAM_API_KEY:-}
-      SEED_DEMO: ${SEED_DEMO:-1}
-      ML_THREADS: ${ML_THREADS:-3}
     volumes:
-      - school:/app/data
+      - workspaces:/app/data
     ports:
       - "127.0.0.1:8000:8000"
 volumes:
-  school:
+  workspaces:

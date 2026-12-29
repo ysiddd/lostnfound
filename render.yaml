@@ -1,14 +1,14 @@
 services:
   - type: web
-    name: campusfind
+    name: foundry
     runtime: docker
-    plan: standard
+    plan: starter
     region: singapore
     dockerfilePath: ./Dockerfile
     healthCheckPath: /health
     numInstances: 1
     disk:
-      name: school
+      name: workspace
       mountPath: /app/data
       sizeGB: 1
     envVars:
@@ -16,7 +16,3 @@ services:
         sync: false
       - key: SARVAM_API_KEY
         sync: false
-      - key: SEED_DEMO
-        value: "1"
-      - key: ML_THREADS
-        value: "2"

@@ -1,106 +1,155 @@
+import io
 import json
 import os
 import secrets
 import sqlite3
 import time
 from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 
 from dotenv import load_dotenv
+from PIL import Image, ImageOps
 
 ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(ROOT / ".env")
 DATA = Path(os.getenv("DATA_DIR", ROOT / "data"))
-MEDIA = DATA / "media"
-MEDIA.mkdir(parents=True, exist_ok=True)
-SAMPLES = ROOT / "backend/samples"
-zones = [
-    "Primary Wing",
-    "Middle Wing",
-    "Senior Wing",
-    "Library",
-    "Canteen",
-    "Basketball Court",
-    "Auditorium",
-    "Bus Bay",
-]
-langs = dict(
-    zip(
-        ["hi", "mr", "kn", "ta", "te", "bn", "gu", "ml", "pa", "od", "en"],
-        [
-            "Hindi",
-            "Marathi",
-            "Kannada",
-            "Tamil",
-            "Telugu",
-            "Bengali",
-            "Gujarati",
-            "Malayalam",
-            "Punjabi",
-            "Odia",
-            "English",
-        ],
-    )
-)
-
-
-@contextmanager
-def db():
-    con = sqlite3.connect(DATA / "campus.db", timeout=15)
-    con.row_factory = sqlite3.Row
-    con.execute("pragma foreign_keys=on")
-    try:
-        with con:
-            yield con
-    finally:
-        con.close()
-
-
-def init():
-    with db() as c:
-        c.executescript("""
-  PRAGMA journal_mode=WAL;
-  CREATE TABLE IF NOT EXISTS students(id INTEGER PRIMARY KEY,name TEXT,grade TEXT,roll TEXT,wing TEXT,parent TEXT,phone TEXT,language TEXT,avatar TEXT,sample INT,UNIQUE(grade,roll));
-  CREATE TABLE IF NOT EXISTS registered_items(code TEXT PRIMARY KEY,student INTEGER REFERENCES students,profile TEXT,facts TEXT,zone TEXT,status TEXT,sample INT,created INTEGER);
-  CREATE TABLE IF NOT EXISTS item_views(id INTEGER PRIMARY KEY,item TEXT REFERENCES registered_items,photo TEXT,crop TEXT,angle TEXT,embedding BLOB);
-  CREATE TABLE IF NOT EXISTS found_reports(code TEXT PRIMARY KEY,finder TEXT,zone TEXT,created INTEGER,transcript TEXT,language TEXT,photo TEXT,crop TEXT,profile TEXT,embedding BLOB,status TEXT,item TEXT REFERENCES registered_items,audit TEXT,sample INT);
-  CREATE TABLE IF NOT EXISTS match_candidates(report TEXT REFERENCES found_reports,item TEXT REFERENCES registered_items,rank INTEGER,visual REAL,ocr REAL,attributes REAL,context REAL,score REAL,explanation TEXT,questions TEXT,history TEXT,PRIMARY KEY(report,item));
-  CREATE TABLE IF NOT EXISTS lost_reports(code TEXT PRIMARY KEY,reporter TEXT,grade TEXT,description TEXT,summary TEXT,embedding BLOB,zone TEXT,language TEXT,status TEXT,matches TEXT,created INTEGER);
-  CREATE TABLE IF NOT EXISTS notifications(id INTEGER PRIMARY KEY,report TEXT REFERENCES found_reports,recipient TEXT,language TEXT,english TEXT,message TEXT,audio TEXT,models TEXT,status TEXT,created INTEGER);
-  CREATE TABLE IF NOT EXISTS ai_trace_logs(id INTEGER PRIMARY KEY,capability TEXT,model TEXT,mode TEXT,ms INTEGER,note TEXT,created INTEGER);
-  CREATE TABLE IF NOT EXISTS config(name TEXT PRIMARY KEY,value TEXT);
-  """)
-
-
-def rows(sql, *args):
-    with db() as c:
-        return [dict(r) for r in c.execute(sql, args)]
-
-
-def write(sql, *args):
-    with db() as c:
-        return c.execute(sql, args).lastrowid
-
-
-def code(prefix):
-    return prefix + "-" + secrets.token_hex(4).upper()
+workspace = ContextVar("workspace", default="")
+keys = {}
 
 
 def now():
     return int(time.time())
 
 
-def dump(x):
-    return json.dumps(x, ensure_ascii=False)
+def uid():
+    return secrets.token_hex(8)
 
 
-def trace(cap, model, start, note="", live=False):
-    write(
-        "INSERT INTO ai_trace_logs VALUES(NULL,?,?,?,?,?,?)",
-        cap,
-        model,
-        "live_sarvam" if live else "local_fallback",
-        round(1000 * (time.monotonic() - start)),
-        note,
-        now(),
+@contextmanager
+def db():
+    c = sqlite3.connect(DATA / "workspaces.sqlite", timeout=10)
+    c.row_factory = sqlite3.Row
+    try:
+        c.execute("PRAGMA foreign_keys=ON")
+        with c:
+            yield c
+    finally:
+        c.close()
+
+
+def init():
+    DATA.mkdir(exist_ok=True, parents=True)
+    with db() as c:
+        c.executescript("""
+ PRAGMA journal_mode=WAL;
+ CREATE TABLE IF NOT EXISTS spaces(id TEXT PRIMARY KEY, config TEXT);
+ CREATE TABLE IF NOT EXISTS records(workspace_id TEXT REFERENCES spaces ON DELETE CASCADE, id TEXT, kind TEXT, doc TEXT, PRIMARY KEY(workspace_id,id));
+ CREATE INDEX IF NOT EXISTS lookup ON records(workspace_id,kind);
+ CREATE TABLE IF NOT EXISTS media(workspace_id TEXT REFERENCES spaces ON DELETE CASCADE,id TEXT, mime TEXT, data BLOB,PRIMARY KEY(workspace_id,id));
+ """)
+
+
+def config():
+    with db() as c:
+        r = c.execute(
+            "select config from spaces where id=?", (workspace.get(),)
+        ).fetchone()
+        if not r:
+            raise ValueError("Choose an existing workspace.")
+        return json.loads(r[0])
+
+
+def records(kind=None):
+    with db() as c:
+        return [
+            json.loads(r[0])
+            for r in c.execute(
+                "SELECT doc FROM records WHERE workspace_id=? AND (? IS NULL OR kind=?) ORDER BY rowid DESC",
+                (workspace.get(), kind, kind),
+            )
+        ]
+
+
+def get(id, c=None):
+    if c is None:
+        with db() as conn:
+            return get(id, conn)
+    r = c.execute(
+        "select doc from records where workspace_id=? and id=?", (workspace.get(), id)
+    ).fetchone()
+    if not r:
+        raise ValueError("Record not found in this workspace.")
+    return json.loads(r[0])
+
+
+def put(c, r, new=False):
+    sql = "INSERT" if new else "INSERT OR REPLACE"
+    c.execute(
+        sql + " INTO records VALUES(?,?,?,?)",
+        (workspace.get(), r["id"], r["kind"], json.dumps(r, ensure_ascii=False)),
     )
+
+
+def create(c, kind, **fields):
+    r = dict(id=uid(), kind=kind, created=now(), **fields)
+    put(c, r, True)
+    return r
+
+
+def trace(cap, model, t, note, live=True):
+    if workspace.get():
+        with db() as c:
+            create(
+                c,
+                "trace",
+                title=cap,
+                model=model,
+                ms=round((time.monotonic() - t) * 1000),
+                note=note,
+            )
+
+
+def media(c, data, mime="image/jpeg", id=None):
+    key = id or uid()
+    c.execute("insert into media values(?,?,?,?)", (workspace.get(), key, mime, data))
+    return key
+
+
+def read(key):
+    with db() as c:
+        r = c.execute(
+            "select data,mime from media where workspace_id=? and id=?",
+            (workspace.get(), key),
+        ).fetchone()
+        if not r:
+            raise ValueError("File unavailable. Upload it again.")
+        return r
+
+
+def jpeg(data, box=None):
+    try:
+        with Image.open(io.BytesIO(data)) as im:
+            if im.width * im.height > 24000000:
+                raise ValueError("Use a smaller photo.")
+            im = ImageOps.exif_transpose(im).convert("RGB")
+            if box:
+                x, y, w, h = box
+                if min(x, y) < 0 or min(w, h) < 2 or max(x + w, y + h) > 100.1:
+                    raise ValueError("Adjust the crop to fit inside the photo.")
+                im = im.crop(
+                    (
+                        x * im.width / 100,
+                        y * im.height / 100,
+                        (x + w) * im.width / 100,
+                        (y + h) * im.height / 100,
+                    )
+                )
+            if min(im.size) < 2:
+                raise ValueError("Use a larger crop.")
+            im.thumbnail((1600, 1600))
+            buf = io.BytesIO()
+            im.save(buf, "JPEG", quality=91)
+            return buf.getvalue()
+    except (OSError, Image.DecompressionBombError):
+        raise ValueError("Upload a valid JPEG, PNG or WebP.")

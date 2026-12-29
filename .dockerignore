@@ -1,6 +1,7 @@
 *
 !backend/
 !backend/*.py
+!backend/demo.json
 !backend/samples/
 !backend/samples/*.jpg
 !frontend/
