@@ -107,7 +107,13 @@ export function assistant(key, db, ip, w) {
       note = "Unavailable · " + (e.status || e.name);
       return null;
     } finally {
-      db.create("trace", { model, title, note, ms: Date.now() - start });
+      if (db.one("select 1 from rooms where w=?")) {
+        db.create("trace", { model, title, note, ms: Date.now() - start });
+        db.query(
+          "delete from docs where w=? and kind='trace' and rowid not in (select rowid from docs where w=? and kind='trace' order by rowid desc limit 100)",
+          w,
+        );
+      }
     }
   }
   async function request(path, body) {
@@ -238,7 +244,12 @@ export function assistant(key, db, ip, w) {
     },
     async match(q, items, file) {
       const rows = rank(q, items);
-      if (!items.length || !key) return rows;
+      if (
+        !items.length ||
+        !key ||
+        rows.some((x) => x.reason.includes("label ID"))
+      )
+        return rows;
       const candidates = rows
         .slice(0, 3)
         .map((m) => items.find((x) => x.id === m.id));

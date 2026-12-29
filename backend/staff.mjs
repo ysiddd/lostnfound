@@ -131,7 +131,24 @@ export async function adminTools({
             delete r.matches;
             put(r);
           }
-          for (const r of list("item")) get(r.owner, "person");
+          for (const r of list()) {
+            if (["item", "lost"].includes(r.kind)) get(r.owner, "person");
+            if (["found", "lost", "item"].includes(r.kind)) {
+              valid(
+                typeof r.title === "string" &&
+                  Array.isArray(r.photos) &&
+                  r.photos.length <= 6,
+              );
+              for (const k of r.photos)
+                valid(
+                  db.one(
+                    "select 1 from files where w=? and id=? and mime='image/jpeg'",
+                    k,
+                  ),
+                );
+              if (r.kind !== "lost") valid(r.photos.length > 0);
+            }
+          }
           update(config({ ...b.config, name: c.name }));
         });
       case "check": {

@@ -12,7 +12,5 @@ services:
       mountPath: /app/data
       sizeGB: 1
     envVars:
-      - key: STAFF_PASSWORD
-        sync: false
       - key: SARVAM_API_KEY
         sync: false

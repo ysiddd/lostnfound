@@ -1,9 +1,6 @@
 *
 !backend/
-!backend/*.py
-!backend/demo.json
-!backend/samples/
-!backend/samples/*.jpg
+!backend/*.mjs
 !frontend/
 !frontend/src/
 !frontend/src/**
@@ -13,7 +10,7 @@
 !frontend/tsconfig.json
 !frontend/vite.config.ts
 !frontend/index.html
-!requirements.txt
+
 **/.env*
 **/__pycache__
 **/node_modules

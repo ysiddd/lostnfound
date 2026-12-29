@@ -95,6 +95,8 @@ async function route(req, env, sql, atomic) {
     413,
   );
   const body = post && !["photo", "voice"].includes(op) ? await req.json() : {};
+  if (post && !creating && op !== "restore" && op !== "people")
+    check(JSON.stringify(body).length < 100000, "Shorten this entry.", 413);
   if (creating) {
     limit("create" + ip, 12);
     const c = config(body.config),
@@ -171,6 +173,9 @@ async function route(req, env, sql, atomic) {
       return { ...profile, records, c: { name: c.name } };
     }
     const records = list();
+    const roster = new Map(
+      records.filter((r) => r.kind === "person").map((r) => [r.id, r]),
+    );
     const pending = records.filter((r) => r.kind === "found" && open(r));
     for (const r of records) {
       if (r.answer) r.private = true;
@@ -182,15 +187,33 @@ async function route(req, env, sql, atomic) {
           r.matches?.filter((m) =>
             candidates.some((x) => x.id === m.id && x.changed === m.changed),
           ) || [];
+        if (r.kind === "lost" && r.status === "Open") {
+          for (const find of pending) {
+            const reverse = find.losses?.find(
+              (m) => m.id === r.id && m.changed === r.changed,
+            );
+            if (reverse && !r.matches.some((x) => x.id === find.id))
+              r.matches.push({
+                ...reverse,
+                id: find.id,
+                changed: find.changed,
+              });
+          }
+        }
         r.matches.push(
           ...fresh.filter((m) => !r.matches.some((x) => x.id === m.id)),
         );
-        r.matches = r.matches.slice(0, 6);
+        r.matches = r.matches.sort((a, b) => b.score - a.score).slice(0, 6);
+        if (
+          r.matches.length > 1 &&
+          r.matches[0].score - r.matches[1].score < 0.12
+        )
+          r.matches[0].confident = false;
       }
       if (r.owner)
         Object.assign(
           r,
-          fields(get(r.owner, "person"), "name group contact language"),
+          fields(roster.get(r.owner) || {}, "name group contact language"),
         );
     }
     return { ...profile, c, records };
@@ -225,7 +248,17 @@ async function route(req, env, sql, atomic) {
     limit("files" + ip, admin ? 180 : 45);
     const f = (await req.formData()).get("file");
     valid(f && f.size > 0, "Choose a file.");
-    if (op === "voice") return ai.voice(f, c.locations);
+    if (op === "voice")
+      return ai.voice(
+        f,
+        admin
+          ? [
+              ...c.locations,
+              ...c.categories,
+              ...list("person").map((p) => p.name),
+            ]
+          : c.locations,
+      );
     const data = await f.arrayBuffer(),
       b = new Uint8Array(data);
     valid(
@@ -255,6 +288,7 @@ async function route(req, env, sql, atomic) {
     return keys;
   }
   if (op === "analyze") {
+    limit("analysis" + ip, admin ? 100 : 25);
     const keys = photos(body);
     valid(keys.length, "Add a photo first.");
     return ai.inspect(
@@ -263,6 +297,7 @@ async function route(req, env, sql, atomic) {
     );
   }
   if (op === "save") {
+    limit("reports" + ip, admin ? 240 : 45);
     valid(
       Array.isArray(body) && body.length > 0 && body.length <= 12,
       "Choose one to twelve records.",
@@ -326,7 +361,16 @@ async function route(req, env, sql, atomic) {
           }
           const candidates =
             kind === "found" ? items : list("found").filter(open);
-          r.matches = await ai.match(r, candidates, fileForMatch);
+          const losses =
+            kind === "found"
+              ? list("lost").filter((x) => x.status === "Open" && !x.item)
+              : [];
+          const [matches, reverse] = await Promise.all([
+            ai.match(r, candidates, fileForMatch),
+            ai.match(r, losses, fileForMatch),
+          ]);
+          r.matches = matches;
+          if (kind === "found") r.losses = reverse;
         }
       }
       prepared.push({
@@ -339,6 +383,15 @@ async function route(req, env, sql, atomic) {
       return one("select data from files where w=? and id=?", k)?.data;
     }
     atomic(() => {
+      check(
+        one(
+          "select 1 from sessions where w=? and token=? and expiry>?",
+          token,
+          now(),
+        ),
+        "Sign in again.",
+        401,
+      );
       for (const { r, old, source } of prepared) {
         if (old)
           valid(

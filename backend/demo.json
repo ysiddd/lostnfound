@@ -1,9 +1,0 @@
-[
- {"kind":"person","name":"Alex","group":"Art","contact":"Alex","language":"en"},
- {"kind":"item","title":"Blue water bottle","category":"Bottles","color":"Blue","tags":"yellow star","name":"Alex","question":"What is on the underside?","answer":"green tape","code":"LF-1042","image":"00"},
- {"kind":"found","title":"Blue water bottle","category":"Bottles","color":"Blue","tags":"yellow star","location":"Front Desk","stored_at":"Shelf A","status":"On hold","image":"00","age":1},
- {"kind":"found","title":"Yellow backpack","category":"Bags","location":"Activity Room","stored_at":"Shelf A","status":"Unclaimed","image":"01","age":20},
- {"kind":"found","title":"Panda lunch box","category":"Containers","location":"Reading Zone","stored_at":"Box B","status":"Unclaimed","image":"02","age":2},
- {"kind":"found","title":"Round glasses","category":"Accessories","location":"Front Desk","stored_at":"Box B","status":"Returned","image":"03","age":5,"value":450},
- {"kind":"lost","title":"Panda lunch box","name":"Sam","category":"Containers","location":"Reading Zone","status":"Open","age":3}
-]

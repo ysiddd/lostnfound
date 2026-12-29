@@ -3,7 +3,6 @@ services:
     build:
       context: .
     environment:
-      STAFF_PASSWORD: ${STAFF_PASSWORD:-}
       SARVAM_API_KEY: ${SARVAM_API_KEY:-}
     volumes:
       - workspaces:/app/data
