@@ -1,83 +1,107 @@
 # Foundry · Lost & Found
 
-A shared desk for schools, individual teachers, families, libraries, clubs and academies. Record where an item turned up **and** where it is stored, compare it with lost reports, and record who collected it. Start without a roster or API key. Optional Sarvam AI handles photo descriptions, handwriting, voice, match review and multilingual reminders.
+[Open Foundry](https://ysidd.xyz/foundry/) · [Welcome](demo/setup.png) · [Phone preview](demo/phone.png) · [How matching works](ARCHITECTURE.md)
 
-[Setup screen](demo/setup.png) · [Phone preview](demo/phone.png) · [Architecture](ARCHITECTURE.md) · [Render blueprint](render.yaml)
+A teacher can photograph a belonging, record its owner and print a label. Later, even a visitor with only the workspace link can report a find. Foundry compares the clues, keeps owners private and leaves the final handover with a teacher.
 
-![Teacher home with four daily tasks and a pickup list](demo/desk.png)
+![Fictional classroom with a bottle awaiting pickup](demo/desk.png)
 
-## Set up in under a minute
+## Try it in a minute
 
-1. Enter your name and, if prompted, the shared staff password. Choose an existing workspace or create one.
-2. For a new workspace, choose a type such as **Single classroom**, enter a name and select **Create workspace**. You can customize locations, people and AI later in Settings.
-3. Choose **I found something**, enter an item name and optionally add a photo. Pick where you found it and where you put it. Review the details, save, then check for matches or choose **Done**.
-4. For a missing item, choose **Someone lost something**. To prepare a QR label, choose **Register a belonging**.
-5. When someone comes to collect an item, select **Return an item**, find it, verify ownership and confirm the collector. Copy or print the receipt. Sign out before leaving a shared device.
+1. Choose **Try a sample class**. It creates an isolated classroom with fictional students, a bottle and a backpack. Save your private sign-in details and open the workspace.
+2. Open the **Blue bottle** waiting for pickup. Compare the photo with the suggested match and select **Hold for Alex**.
+3. Select **Return this item**. The fictional answer is **green tape**. Check it, confirm the collector and copy or print the receipt.
+4. To test student access, open **Belongings & people → People → Alex → Issue student key**. Use the workspace link in a separate browser profile or sign out first. Choose **Student / user** and paste Alex’s key.
+5. Open the same workspace link as **Guest** to try a photo report. You can use the [sample bottle](frontend/public/00.jpg). Give the physical item to the teacher. The teacher can refresh Home to review the new find.
 
-**Try Demo Workspace** opens fictional examples separately. Use the workspace dropdown to create or switch spaces. Settings lets you change terminology, badge colour, currency, language and overdue days. Reset deletes only the active workspace, including its files. Export a backup first.
+The sample is persistent. Use **Menu → Settings → Data & backups → Delete this workspace** when finished. Deletion is permanent.
+
+## Set up your own register
+
+Select **Create a workspace as admin**. Choose a preset, name the workspace and enter the administrator’s name. **Save the generated admin key before leaving the setup screen.** There is no email recovery. The code and QR link identify a workspace and can be shared. The private key grants access and must be kept separate.
+
+| Who | What they can do |
+| --- | --- |
+| Admin | Add people individually or import a roster, issue and replace student keys, register or edit items, compare evidence, manage reminders, return items, print labels and manage data |
+| Student or member | See only their own registered collection and lost reports, report a loss, submit a find |
+| Guest | Upload a found item and receive a reference and similarity estimate without seeing student records |
+
+Only the administrator registers belongings, including those submitted by students. Reporting opens after the first belonging is saved. Reissuing a student key invalidates the previous key and sessions. Sessions expire after eight hours. Sign out on shared devices.
+
+- **Roster** accepts pasted names or CSV with headers `name,group,contact,language`. Only the name is required. Open a student to issue their private key and see their belongings.
+- **Register a belonging** asks for the owner and one to six photos. Review the suggested name, category, colour, brand, tags, marks and label. Add notes or a private ownership question. A unique printable QR code is created automatically. **Desk scan** can crop several items from one overhead image for the same owner.
+- **Finds** can be held for a likely owner, linked manually or registered by the admin as a new belonging. A suggestion never transfers ownership. Record where the item was found and where it is stored separately.
+- **Messages** prepares reminders with optional translation and audio. Copy the text or download the WAV and send it in your own messaging app. Mark it sent afterwards.
+- **Settings** manages terminology, places, bins, overdue days, AI, exports and backups. A JSON backup includes private answers and photos. Restore into a new empty workspace, reissue student keys and reprint labels.
 
 ## Run locally
 
-Use Python 3.14 and Node 24+ or Docker Compose. No model downloads, external database or GPU are required.
+Use Node.js 24 or newer. Run from the project root.
 
 ```sh
-git clone https://github.com/ysiddd/lostnfound.git
-cd lostnfound
-python3.14 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
 npm --prefix frontend ci
 npm --prefix frontend run build
-uvicorn backend.main:app --host 127.0.0.1 --port 8030
+node --env-file-if-exists=.env backend/server.mjs
 ```
 
-Open [Foundry](http://127.0.0.1:8030) or [OpenAPI](http://127.0.0.1:8030/docs). For frontend development start Uvicorn on port 8000 and run `npm --prefix frontend run dev` separately.
-
-**Docker** — Run `docker compose up --build` and open [localhost:8000](http://127.0.0.1:8000). The named volume preserves the database including photos and audio.
-
-## Demo walkthrough
-
-- In the demo, choose **Return an item** and open the blue bottle on hold. Check **green tape** as the fictional private answer. Enter the collector and verifier, return it, then print or copy the receipt. Reopening preserves the original handover in history.
-- Open Lost Reports and review the suggested lunch box. Expand **Link a report or change status** and use **Put on Hold** on a find to link a registered belonging or an open report. Suggestions alone never release an item.
-- Search for `LF-1042` with **/** or **Cmd/Ctrl + K**. Print selected tags from Belongings. A phone scanning a tag needs access to the host used when printing.
-- Try **Belongings → Desk scan**. Adjust the six initial boxes, add or remove boxes and name each object. Connected workspaces can detect boxes automatically.
-- In **Belongings → Add people**, paste names or use the CSV template with headers `name,group,contact,language`. Only name is required. Use short language codes such as `hi` or `mr`.
-- Prepare a pickup note in Messages. Copy it into WhatsApp or SMS, attach the WAV separately and mark it sent after sending. Delivery is manual.
-
-## Optional Sarvam AI
-
-Connect in Settings by entering a key or leaving the input blank to use the server key. A real test request activates the connection for this workspace until disconnect or server restart. A configured environment key alone does not activate cloud calls. The collapsible log shows the capability, model, timing and errors. Live requests use credits and transmit relevant inputs to Sarvam.
-
-| Capability | Model | Official SDK |
-|---|---|---|
-| Photo fields, questions, desk boxes | gemma4 | chat.completions_v2 with inline JPEG and JSON schema |
-| Handwriting | sarvam-vision-v1 default | doc_ai.parse, get_status, get_results, then Gemma fallback if needed |
-| Voice notes | saaras:v4 | speech_to_text.transcribe with workspace keyterms |
-| Candidate review and answer checks | sarvam-105b | chat.completions_v2 |
-| Translation | mayura:v1 | text.translate, modern-colloquial |
-| Spoken notes | bulbul:v3 | text_to_speech.convert, kavya, WAV |
-
-The language picker includes English, Hindi, Marathi, Kannada, Tamil, Telugu, Bengali, Gujarati, Malayalam, Punjabi and Odia. Use HTTPS or localhost for recording. In manual mode type your own notes and translations. Keyword matching, exact phrase checks, storage tracking, handovers, labels, CSV files and backups remain available. The browser still needs the app server.
-
-## Deployment and data
+Open [localhost:8030](http://127.0.0.1:8030/). Local storage is separate from the public demo. To develop with Vite, start the server with `PORT=8000` and run `npm --prefix frontend run dev` in another terminal. The optional Docker Compose configuration exposes port 8000 with a persistent volume.
 
 | Variable | Use |
-|---|---|
-| SARVAM_API_KEY | Optional server key. Keep it in an ignored .env file or the host secret store. |
-| STAFF_PASSWORD | Shared staff password on the welcome screen. Without it the local name prompt is for display and receipts only. Required on Render. Set before exposing any instance beyond localhost. |
-| DATA_DIR | Defaults to `data/`. Docker uses `/app/data`. |
-| PORT | Docker listener, default 8000. Set the native Uvicorn port on the command line. |
+| --- | --- |
+| SARVAM_API_KEY | Optional server secret. Leave empty for manual mode. Never put it in the frontend. |
+| DATA_DIR | Local SQLite directory, default `data` |
+| PORT and HOST | Local defaults are 8030 and 127.0.0.1 |
+| VITE_API_URL | Public API origin baked into the web build. Leave empty for a same-origin server. |
 
-For Render, create a Blueprint from this repository, review the paid Starter service and disk in [render.yaml](render.yaml), and set secrets privately. For other Docker hosts mount persistent writable storage at `/app/data`, use HTTPS and one process, and check `/health`. The Docker service is configured for a non-root user. Verify disk permissions before accepting records.
+The previous shared desk database is untouched. Run `node backend/legacy.mjs` once to convert local `workspaces.sqlite` records into individual v2 backups in `data/converted`. Existing files are never overwritten. Workspaces missing required item photos are skipped. Review owner assignment, especially duplicate names and **Review owner** placeholders, before issuing keys.
 
-**Scope** — Workspaces organize records for one trusted staff group. Everyone signed in can switch between them. Deploy separate instances for unrelated organizations. Staff can reveal private details and export backups. Protect files accordingly. JSON restore creates a separate workspace with new QR URLs. Reprint tags after restore. The previous school prototype's database is left untouched and is not imported automatically.
+## AI and privacy
 
-## Checks
+With a server key, a new workspace uses Sarvam by default. Disconnect in Settings for manual input and local keyword matching. The browser still needs the app server. Photos and relevant clues, audio, answers and drafts may be processed by Sarvam. Use fictional examples for demonstrations. Keep faces, unrelated documents and sensitive personal information out of uploads. For a school rollout, use an approved private deployment and review consent, access and retention requirements first.
+
+| Feature | Model |
+| --- | --- |
+| Multi-angle item description, desk boxes and visual comparison | gemma4 |
+| Label and handwriting reading | sarvam-vision-v1 with gemma4 fallback |
+| Transcription | saaras:v4 |
+| Description comparison and answer checks | sarvam-105b |
+| Reminder translation | mayura:v1 |
+| Spoken reminders | bulbul:v3 |
+
+Similarity is a ranking estimate. It is not a calibrated probability of ownership. Identical products and incomplete evidence need human review. Check the AI call log in Settings for failures and fallback behaviour.
+
+## Tests
 
 ```sh
-python -m pytest -q
+node --test tests/api.mjs
 npm --prefix frontend run check
 npm --prefix frontend run build
 ```
 
-Nine backend tests cover workspace setup, customization, isolation, CSV import, keyword search, ambiguity, QR lookup, verification, returns, archive, reset, backup restore, media and SDK contracts. Browser checks used 1280 px and 390 px layouts. The generated demo records illustrate workflows and do not measure real-world matching accuracy.
+Browser checks use Python Playwright and an installed Chrome browser. In a disposable directory for data, run the following from the repository root in one terminal.
+
+```sh
+DATA_DIR=$(mktemp -d) PORT=8045 SARVAM_API_KEY='' node backend/server.mjs
+```
+
+In a second terminal run the following commands.
+
+```sh
+python3 -m pip install playwright
+python3 tests/browser.py
+python3 tests/sample.py
+```
+
+The tests create and delete their own fictional workspaces. For an authorized deployed test with live AI, set `SITE` to the app URL with a trailing slash and `LIVE=1` for `tests/browser.py`. Live tests consume credits.
+
+## Deployment
+
+The published frontend lives in the `foundry/` directory of the existing GitHub Pages site. The backend runs separately on [Cloudflare Workers](https://foundry-lostnfound.crickillion.workers.dev/health). The two builds use the same API implementation as the local server. For another site, change the allowed origin in `backend/api.mjs` and choose your own Worker name.
+
+```sh
+npx wrangler deploy --config wrangler.jsonc
+npx wrangler secret put SARVAM_API_KEY --config wrangler.jsonc
+VITE_API_URL=https://foundry-lostnfound.crickillion.workers.dev npm --prefix frontend run build -- --base=/foundry/
+```
+
+Publish the contents of `frontend/dist` under `foundry/`. The Pages repository is separate from this source repository. [Render](render.yaml) remains an alternative single-service configuration with a paid persistent disk.

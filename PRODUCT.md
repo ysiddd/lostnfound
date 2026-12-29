@@ -1,2 +1,5 @@
 # Foundry
-A shared lost and found desk for a trusted team or family. Users choose the terms and physical locations that fit their workspace. A roster, photo and Sarvam connection are optional. Staff review evidence and take responsibility for each handover. The demo is opt-in and isolated from real records.
+
+When several students own similar bottles, bags or books, teachers need a way to compare a found item with the original, contact the right family and record the pickup. Foundry starts with a teacher-maintained register. A student can review their own belongings and report a loss. A visitor can contribute evidence without opening the register.
+
+The central decision belongs to the teacher. A matching photograph helps narrow the search. A private identifying detail or other proof supports the handover. The receipt records who collected the item, who verified it and when.
