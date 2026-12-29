@@ -1,0 +1,9 @@
+{
+  "name":"foundry-lostnfound",
+  "main":"backend/worker.mjs",
+  "compatibility_date":"2026-06-01",
+  "workers_dev":true,
+  "preview_urls":false,
+  "durable_objects":{"bindings":[{"name":"STORE","class_name":"Registry"}]},
+  "migrations":[{"tag":"v1","new_sqlite_classes":["Registry"]}]
+}

@@ -14,3 +14,6 @@ dist/
 .ruff_cache/
 *.tsbuildinfo
 tmp/
+
+.wrangler/
+.dev.vars*
