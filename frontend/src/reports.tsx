@@ -543,6 +543,16 @@ function Alerts({ a, focus }: { a: Actions; focus: string }) {
     [voice, toggle] = useState(a.data.live),
     [draft, set] = useState<Alert>(),
     task = useTask();
+  useEffect(() => {
+    const selected = !options.some((r) => r.code === key)
+      ? options[0]
+      : undefined;
+    if (selected && selected.code !== key) {
+      choose(selected.code);
+      lang(owner(a.data, itemFor(a.data, selected))?.language || "en");
+      set(undefined);
+    }
+  }, [focus, a.data.reports]);
   return (
     <div className="columns spaced">
       <section className="stack paper">

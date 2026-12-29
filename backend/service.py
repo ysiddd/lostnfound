@@ -218,6 +218,17 @@ def handover(key, proof=""):
 
 
 def bootstrap():
+    if not all(
+        (v.folder / f).is_file()
+        for f in [
+            "tokenizer.json",
+            f"vision_model{v.suffix}.onnx",
+            f"text_model{v.suffix}.onnx",
+        ]
+    ):
+        raise RuntimeError(
+            "CLIP files missing. Run python backend/download.py before starting the server."
+        )
     d.init()
     existing = rows("SELECT value FROM config WHERE name='model'")
     if existing and existing[0]["value"] != v.variant:

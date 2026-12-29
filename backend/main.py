@@ -150,10 +150,15 @@ def settings(req: Config):
 def upload(file: UploadFile):
     try:
         with Image.open(file.file) as im:
-            if im.width * im.height > 24000000 or im.format not in (
-                "JPEG",
-                "PNG",
-                "WEBP",
+            if (
+                min(im.width, im.height) < 64
+                or im.width * im.height > 24000000
+                or im.format
+                not in (
+                    "JPEG",
+                    "PNG",
+                    "WEBP",
+                )
             ):
                 raise ValueError(
                     "Choose a JPEG, PNG or WebP at least 64 pixels wide and tall, below 24 megapixels."

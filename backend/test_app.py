@@ -1,5 +1,8 @@
-import io, os, tempfile
+import io
+import os
+import tempfile
 from unittest.mock import patch
+
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
@@ -113,7 +116,7 @@ def test_claim_guard(client):
 
 
 def test_fallback(client, monkeypatch):
-    from . import sarvam, profiles
+    from . import profiles, sarvam
 
     def fail(**kwargs):
         raise TimeoutError
@@ -150,7 +153,8 @@ def test_roster_atomic(client):
 
 
 def test_identical_views_abstain(client):
-    from . import vision as v, profiles, service, match
+    from . import match, profiles, service
+    from . import vision as v
 
     for i in (1, 2):
         service.save_items(
@@ -166,3 +170,63 @@ def test_identical_views_abstain(client):
     assert not match.score(
         profiles.queries["01"], v.image("/samples/01.jpg"), "Bus Bay", local=True
     )[1]
+
+
+def test_staff_gate(client, monkeypatch):
+    monkeypatch.setenv("STAFF_PASSWORD", "test-secret")
+    assert client.get("/health").status_code == 200
+    assert client.get("/api/state").status_code == 401
+    assert client.get("/api/state", auth=("staff", "test-secret")).status_code == 200
+    assert client.get("/media/file.jpg").status_code == 401
+
+
+def test_private_question_scope(client):
+    from . import match
+
+    facts = ["green tape underneath", "two dots inside cap"]
+    questions = match.private_questions(facts, True)
+    assert "underside" in questions[0] and "cap" in questions[1]
+    assert not any("green" in q or "dots" in q for q in questions)
+
+
+def test_multiple_angles(client):
+    from . import profiles, service
+    from . import vision as v
+
+    paths = ["/samples/03.jpg", "/samples/11.jpg", "/samples/00.jpg"]
+    prepared = service.prepare(
+        1, "Library", dict(profiles.queries["03"], facts="black pouch"), paths
+    )
+    service.save_items([prepared])
+    key = prepared[0][0]
+    views = np.stack([v.image(p) for p in paths])
+    q = views[0]
+    assert v.index.search(q)[key] == pytest.approx(
+        0.6 + 0.4 * (q @ v.unit(views.mean(axis=0))), abs=1e-5
+    )
+
+
+def test_photos_arriving_later(client):
+    from . import db, service
+
+    report = client.post(
+        "/api/lost",
+        json={
+            "reporter": "Test",
+            "zone": "Bus Bay",
+            "description": "orange basketball",
+        },
+    ).json()
+    key = db.code("F")
+    service.scan(key, "/samples/13.jpg", "Bus Bay")
+    state = client.get("/api/state").json()
+    found = next(r for r in state["lost"] if r["code"] == report["code"])
+    assert any(x["code"] == key for x in found["matches"])
+    assert client.post("/api/reports/" + key + "/return", json={}).status_code == 422
+    assert (
+        client.post(
+            "/api/reports/" + key + "/return",
+            json={"proof": "Dated photograph checked by two staff members"},
+        ).status_code
+        == 200
+    )

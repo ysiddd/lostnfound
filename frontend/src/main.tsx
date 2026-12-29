@@ -101,7 +101,7 @@ function App() {
         e.preventDefault();
         show("search");
       }
-      if (e.key === "Escape") setPanel("");
+      if (e.key === "Escape") show("");
     }
     window.addEventListener("keydown", keyboard);
     return () => {
@@ -177,13 +177,17 @@ function App() {
       </header>
       <main className="wrap">
         {page === "Home" ? (
-          <Home a={a} zone={zone} highlight={report?.zone} />
+          <Home
+            a={a}
+            zone={zone}
+            highlight={panel === "report" ? report?.zone : undefined}
+          />
         ) : page === "Scan Item" ? (
           <ScanPage a={a} initial={zone} />
         ) : page === "Belongings" ? (
           <Registry a={a} student={student} />
         ) : (
-          <Messages a={a} focus={key} />
+          <Messages a={a} focus={panel ? "" : key} />
         )}
         <footer>
           <button className="link" onClick={() => show("settings")}>

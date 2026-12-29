@@ -4,7 +4,10 @@ import os
 import urllib.request
 from pathlib import Path
 
+from dotenv import load_dotenv
+
 folder = Path(__file__).resolve().parents[1] / "models"
+load_dotenv(folder.parent / ".env")
 revision = "6b7c523703ae26e39be4b03774966f8571c7f523"
 variant = os.getenv("VISION_MODEL", "clip-int8")
 if variant not in ("clip-int8", "clip-fp32"):

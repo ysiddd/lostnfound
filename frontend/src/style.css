@@ -1391,3 +1391,7 @@ audio {
     font-size: 11px;
   }
 }
+
+.spaced .samples button {
+  max-width: 240px;
+}

@@ -1,6 +1,8 @@
 """Small retrieval smoke benchmark. No network, no prior application database."""
 
-import os, sys, tempfile
+import os
+import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -9,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 def run():
     with tempfile.TemporaryDirectory() as folder:
         os.environ.update(DATA_DIR=folder, SARVAM_API_KEY="", SEED_DEMO="1")
-        from backend import service, vision, match, profiles, db
+        from backend import db, match, profiles, service, vision
 
         service.bootstrap()
         ids = {

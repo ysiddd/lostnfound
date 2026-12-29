@@ -40,6 +40,8 @@ def save(im):
 def crop(path, box):
     with Image.open(photo(path)) as im:
         x, y, w, h = box
+        if (x, y, w, h) == (0, 0, 100, 100):
+            return path
         if min(x, y) < 0 or min(w, h) < 2 or max(x + w, y + h) > 101:
             raise ValueError("Adjust the crop to fit the photo.")
         return save(
