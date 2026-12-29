@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: campusfind
+    runtime: docker
+    plan: standard
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    numInstances: 1
+    disk:
+      name: school
+      mountPath: /app/data
+      sizeGB: 1
+    envVars:
+      - key: STAFF_PASSWORD
+        sync: false
+      - key: SARVAM_API_KEY
+        sync: false
+      - key: SEED_DEMO
+        value: "1"
+      - key: ML_THREADS
+        value: "2"
