@@ -1476,3 +1476,340 @@ input[type="color"] {
     max-width: 48%;
   }
 }
+
+/* Guided welcome and daily tasks */
+.drawing {
+  width: min(100%, 345px);
+}
+.pickspace {
+  justify-content: start;
+  text-align: left;
+}
+.pickspace b {
+  padding: 10px;
+  color: white;
+  border-radius: 10px;
+}
+.pickspace svg,
+.choices button > svg:last-child,
+.waiting button > svg:last-child {
+  margin-left: auto;
+}
+.shell {
+  display: block;
+}
+.rail {
+  width: 100%;
+  height: auto;
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-direction: row;
+  padding: 14px 3%;
+  gap: 18px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+}
+.rail .workspace {
+  max-width: 190px;
+  min-width: 0;
+}
+.rail .icon {
+  padding: 8px;
+}
+.rail .mode {
+  display: none;
+}
+.signout {
+  white-space: nowrap;
+  font-size: 14px;
+}
+nav {
+  display: flex;
+  flex-direction: row;
+  margin: auto;
+  gap: 3px;
+}
+nav button {
+  width: auto;
+  white-space: nowrap;
+  padding: 12px;
+  gap: 6px;
+  font-size: 14px;
+}
+.board {
+  max-width: 1140px;
+  padding: 22px 32px 65px;
+}
+.hello {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 6px 0 24px;
+}
+.hello img {
+  width: 280px;
+  margin-right: 4%;
+}
+.hello h1 {
+  font-size: clamp(36px, 4.4vw, 62px);
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+  line-height: 1.1;
+}
+.hello h2 {
+  font-weight: 500;
+  font-size: 23px;
+}
+.hello p {
+  color: var(--green);
+  font-weight: 600;
+}
+.choices,
+.waiting {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.choices button,
+.waiting button {
+  justify-content: start;
+  text-align: left;
+  gap: 18px;
+  min-height: 116px;
+  padding: 24px;
+  border-radius: 18px;
+  white-space: normal;
+  background: #fffefa;
+}
+.choices button > svg:first-child {
+  width: 57px;
+  height: 57px;
+  padding: 14px;
+  background: #dcebdd;
+  color: #245843;
+  border-radius: 17px;
+}
+.choices button:nth-child(2) > svg:first-child {
+  background: #fbe4d8;
+  color: #ab4526;
+}
+.choices button:nth-child(3) > svg:first-child {
+  background: #f9edc6;
+  color: #895919;
+}
+.choices button:nth-child(4) > svg:first-child {
+  background: #e0eaf5;
+  color: #375a77;
+}
+.choices strong {
+  font: 700 22px var(--display);
+  letter-spacing: -0.6px;
+}
+.choices small,
+.waiting small,
+.quick small {
+  display: block;
+  margin-top: 5px;
+  font-weight: 450;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.choices button:hover,
+.waiting button:hover {
+  border-color: #739580;
+  background: #f8fcf6;
+}
+.shelfTitle {
+  margin: 36px 0 15px;
+}
+.waiting button {
+  min-height: 76px;
+  padding: 12px 16px;
+  overflow-wrap: anywhere;
+}
+.waiting img {
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+  border-radius: 10px;
+}
+.summary {
+  margin-top: 28px;
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+}
+summary {
+  cursor: pointer;
+  color: var(--green);
+  font-weight: 600;
+}
+details[open] > summary {
+  margin-bottom: 16px;
+}
+.compose {
+  max-width: 620px;
+  margin: auto;
+}
+.progress .steps {
+  margin: 8px 0 20px;
+}
+.guidefoot {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.guidefoot .primary {
+  min-width: 145px;
+}
+.success {
+  text-align: center;
+  padding: 24px;
+}
+@media screen {
+  .veil {
+    align-items: center;
+    justify-content: center;
+    background: #102b235e;
+  }
+  aside {
+    width: min(560px, 96%);
+    height: auto;
+    max-height: 92dvh;
+    border-radius: 22px;
+    animation: none;
+    overscroll-behavior: contain;
+  }
+}
+@media (max-width: 1220px) {
+  .rail {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .rail .icon {
+    margin-left: auto;
+  }
+  nav {
+    order: 5;
+    width: 100%;
+    justify-content: center;
+  }
+  nav button {
+    justify-content: center;
+  }
+}
+@media (max-width: 790px) {
+  .drawing {
+    width: 155px;
+    margin: auto;
+  }
+  .welcome .intro:has(.drawing) {
+    align-items: center;
+    text-align: center;
+    gap: 8px;
+  }
+  .welcome .intro:has(.drawing) h1 {
+    font-size: 38px;
+  }
+  .welcome .paper {
+    padding: 21px;
+  }
+  .rail {
+    gap: 6px;
+    padding: 10px 4%;
+  }
+  .rail .brand {
+    font-size: 0;
+    gap: 0;
+  }
+  .rail .workspace {
+    max-width: 49%;
+  }
+  nav {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+  nav button {
+    width: 100%;
+    font-size: 13px;
+    padding: 9px 0;
+  }
+  .board {
+    padding: 16px;
+  }
+  .hello {
+    margin: 12px 0 20px;
+    position: relative;
+  }
+  .hello img {
+    width: 22%;
+    margin: 0;
+  }
+  .hello h1 {
+    font-size: 31px;
+  }
+  .hello h2 {
+    font-size: 17px;
+  }
+  .hello p {
+    font-size: 13px;
+  }
+  .choices,
+  .waiting {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .choices button {
+    padding: 15px 12px;
+    min-height: 92px;
+    gap: 12px;
+    border-radius: 14px;
+  }
+  .choices button > svg:first-child {
+    width: 43px;
+    height: 43px;
+    padding: 10px;
+    border-radius: 13px;
+  }
+  .choices strong {
+    font-size: 18px;
+  }
+  .choices small {
+    font-size: 13px;
+  }
+  .shelfTitle h2 {
+    font-size: 19px;
+  }
+  .shelfTitle .link {
+    font-size: 13px;
+  }
+  .shelfTitle {
+    margin: 24px 0 12px;
+  }
+}
+@media screen and (max-width: 580px) {
+  aside,
+  aside.wide {
+    width: 100%;
+    max-height: 100dvh;
+    height: 100dvh;
+    border-radius: 0;
+  }
+  .drawerbody,
+  .drawerhead {
+    padding: 18px;
+  }
+}
+.board > .mode {
+  margin: 36px auto 0;
+  color: var(--muted);
+}
+.intro h1 {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.compose .paper {
+  min-width: 0;
+}
+.progress h2 {
+  line-height: 1.2;
+}

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   School,
   Presentation,
@@ -241,6 +241,9 @@ export function Setup({ a, edit = false }: { a: Row; edit?: boolean }) {
     [key, type] = useState(""),
     [info, note] = useState(""),
     task = useTask();
+  useEffect(() => {
+    if (!edit) window.scrollTo(0, 0);
+  }, [step, edit]);
   const field = (k: string, l: string, o?: string[], t?: string) => (
     <Field r={c} set={set} k={k} label={l} options={o} type={t} />
   );
@@ -388,20 +391,28 @@ export function Setup({ a, edit = false }: { a: Row; edit?: boolean }) {
   }
   if (edit)
     return (
-      <div className="settings">
+      <div className="compose stack">
         <section className="paper stack">
           <h2>Workspace details</h2>
-          {preset}
+          <details>
+            <summary>Change workspace type</summary>
+            {preset}
+          </details>
           {identity}
-          <hr />
-          {lists}
+          <details>
+            <summary>Locations, categories and storage</summary>
+            {lists}
+          </details>
+          {task.issue}
           <Action busy={task.busy} click={() => finish()}>
             Save settings
           </Action>
         </section>
         <div className="stack">
-          <section className="paper stack">
-            <h2>Sarvam AI</h2>
+          <details className="paper">
+            <summary>
+              Sarvam AI · {a.live ? "Connected" : "Manual mode"}
+            </summary>
             {connection}
             {task.issue}
             <details>
@@ -412,44 +423,46 @@ export function Setup({ a, edit = false }: { a: Row; edit?: boolean }) {
                 </p>
               ))}
             </details>
-          </section>
-          <section className="paper stack">
-            <h2>Data & backups</h2>
-            {["item", "found", "handover"].map((x) => (
-              <a key={x} href={root() + "export/" + x} download={x + ".csv"}>
-                Export{" "}
-                {x === "item"
-                  ? "registry"
-                  : x === "found"
-                    ? "found items"
-                    : "handover history"}{" "}
-                CSV
+          </details>
+          <details className="paper">
+            <summary>Data & backups</summary>
+            <div className="stack">
+              {["item", "found", "handover"].map((x) => (
+                <a key={x} href={root() + "export/" + x} download={x + ".csv"}>
+                  Export{" "}
+                  {x === "item"
+                    ? "registry"
+                    : x === "found"
+                      ? "found items"
+                      : "handover history"}{" "}
+                  CSV
+                </a>
+              ))}
+              <a href={root() + "backup"} download="foundry.json">
+                Download full JSON backup
               </a>
-            ))}
-            <a href={root() + "backup"} download="foundry.json">
-              Download full JSON backup
-            </a>
-            <small>
-              Includes private details and media. Keep this file secure.
-            </small>
-            {restore}
-            <button onClick={a.demo}>Load Demo Workspace</button>
-            <button
-              className="danger"
-              onClick={() => {
-                if (
-                  confirm(
-                    "Permanently delete " +
-                      a.c.name +
-                      " and all its records? Export a backup first.",
+              <small>
+                Includes private details and media. Keep this file secure.
+              </small>
+              {restore}
+              <button onClick={a.demo}>Load Demo Workspace</button>
+              <button
+                className="danger"
+                onClick={() => {
+                  if (
+                    confirm(
+                      "Permanently delete " +
+                        a.c.name +
+                        " and all its records? Export a backup first.",
+                    )
                   )
-                )
-                  a.reset();
-              }}
-            >
-              Clear Demo / Reset Workspace
-            </button>
-          </section>
+                    a.reset();
+                }}
+              >
+                Clear Demo / Reset Workspace
+              </button>
+            </div>
+          </details>
         </div>
       </div>
     );
@@ -460,44 +473,48 @@ export function Setup({ a, edit = false }: { a: Row; edit?: boolean }) {
           <img src="/mark.svg" alt="" />
           Foundry
         </div>
-        {a.spaces.length > 0 && (
-          <button onClick={() => a.switchTo(a.spaces[0].id)}>
-            Back to dashboard
+        {a.spaces.length > 0 ? (
+          <button onClick={() => window.location.assign("/")}>
+            Choose workspace
           </button>
+        ) : (
+          <button onClick={a.logout}>Sign out</button>
         )}
       </div>
       <div className="welcome">
         <div className="stack intro">
-          <h1>
-            Lost & found,
-            <br />
-            made yours<span className="period">.</span>
-          </h1>
+          <img className="drawing" src="/belongings.svg" alt="" />
+          <h1>{step < 2 ? "Welcome, " + a.user : "Make it yours"}</h1>
           <p>
-            Keep track of what’s missing, where it’s stored and who took it
-            home.
+            {step < 2
+              ? "Choose a space and give it a name. You can change everything later in Settings."
+              : "These steps are optional. You can start using your workspace anytime."}
           </p>
-          <button onClick={a.demo}>
-            Try Demo Workspace <ArrowRight />
-          </button>
-          <div className="prints">
-            {["01", "02", "03"].map((x) => (
-              <img key={x} src={"/examples/" + x + ".jpg"} alt="" />
-            ))}
-          </div>
+          {step === 0 && (
+            <button onClick={a.demo}>
+              Try Demo Workspace <ArrowRight />
+            </button>
+          )}
         </div>
         <section className="paper stack">
           <div className="steps">
-            {Array.from({ length: 5 }, (_, i) => (
-              <i key={i} className={i <= step ? "done" : ""} />
+            {Array.from({ length: step < 2 ? 2 : 3 }, (_, i) => (
+              <i
+                key={i}
+                className={i <= (step < 2 ? step : step - 2) ? "done" : ""}
+              />
             ))}
           </div>
-          <small>Step {step + 1} of 5</small>
+          <small>
+            {step < 2
+              ? "Step " + (step + 1) + " of 2"
+              : "Optional setup · " + (step - 1) + " of 3"}
+          </small>
           <h2>
             {
               [
                 "Where will you use Foundry?",
-                "Make it yours",
+                "What should we call it?",
                 "Choose your locations & labels",
                 "Add people (optional)",
                 "Connect Sarvam AI (optional)",
@@ -507,7 +524,7 @@ export function Setup({ a, edit = false }: { a: Row; edit?: boolean }) {
           {
             [
               preset,
-              identity,
+              field("name", "Workspace name"),
               lists,
               <Roster rows={rows} set={people} />,
               connection,
@@ -520,20 +537,32 @@ export function Setup({ a, edit = false }: { a: Row; edit?: boolean }) {
               className="primary"
               disabled={task.busy}
               onClick={() =>
-                step === 4 ? finish(!!key || !!info) : next(step + 1)
+                step === 1
+                  ? finish()
+                  : step === 4
+                    ? finish(!!key || !!info)
+                    : next(step + 1)
               }
             >
-              {step === 4 ? "Create workspace" : "Continue"}
+              {step === 4 || step === 1 ? "Create workspace" : "Continue"}
               <ArrowRight />
             </button>
           </div>
-          <button
-            className="link"
-            disabled={task.busy}
-            onClick={() => finish()}
-          >
-            Skip remaining steps
-          </button>
+          {step === 1 ? (
+            <button className="link" onClick={() => next(2)}>
+              Customize locations, people and AI first
+            </button>
+          ) : (
+            step >= 2 && (
+              <button
+                className="link"
+                disabled={task.busy}
+                onClick={() => finish()}
+              >
+                Skip remaining steps
+              </button>
+            )
+          )}
           {!step && (
             <details>
               <summary>Restore a backup</summary>

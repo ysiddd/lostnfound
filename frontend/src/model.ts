@@ -104,6 +104,7 @@ export async function api<T = any>(
               }),
         },
   );
+  if (res.status === 401) window.location.reload();
   const body = await res.json().catch(() => ({}));
   if (!res.ok)
     throw Error(

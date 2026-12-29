@@ -26,14 +26,15 @@ import {
   defaults,
   type Row,
 } from "./model";
+import { Home, Welcome, Pickup } from "./start";
 import { Drawer } from "./common";
 import { Setup } from "./setup";
 import { Form, Detail, Messages } from "./forms";
 const pages = [
-  "Overview",
+  "Home",
   "Found Items",
   "Lost Reports",
-  "Registry",
+  "Belongings",
   "Messages",
   "Settings",
 ];
@@ -46,9 +47,11 @@ const icons = [
   Settings,
 ];
 const titles: Record<string, string> = {
-  found: "Log Found Item",
-  lost: "Report Lost",
-  item: "Add Belonging",
+  pickup: "Return an item",
+  return: "Return an item",
+  found: "Log a found item",
+  lost: "Report a lost item",
+  item: "Register a belonging",
   person: "Add people",
   detail: "Details",
   edit: "Edit details",
@@ -62,6 +65,8 @@ const contains = (r: Row, q: string) =>
 const photo = (r: Row) =>
   r.photo ? <img src={media(r.photo)} alt="" /> : <Image />;
 function App() {
+  const [locked, setLocked] = useState(false);
+  const [user, setUser] = useState("");
   const [spaces, store] = useState<Row[]>([]),
     [state, load] = useState<Row>({ records: [] }),
     [ready, done] = useState(false),
@@ -110,7 +115,6 @@ function App() {
     window.scrollTo(0, 0);
   }
   function switchTo(k: string) {
-    localStorage.setItem("workspace", k);
     window.location.assign(window.location.pathname + "?workspace=" + k);
   }
   async function refresh() {
@@ -132,11 +136,16 @@ function App() {
   }
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    useSpace(
-      params.get("workspace") ?? localStorage.getItem("workspace") ?? "",
-    );
-    refresh()
-      .then(async () => {
+    useSpace(params.get("workspace") ?? "");
+    api("/session")
+      .then(async (session) => {
+        setLocked(session.locked);
+        if (!session.name) {
+          done(true);
+          return;
+        }
+        setUser(session.name);
+        await refresh();
         if (params.has("item"))
           show(
             "detail",
@@ -182,6 +191,13 @@ function App() {
   }
   const a: Row = {
     ...state,
+    locked,
+    user,
+    logout: async () => {
+      await api("/logout", {});
+
+      window.location.assign("/");
+    },
     c,
     spaces,
     switchTo,
@@ -233,7 +249,12 @@ function App() {
   );
   return (
     <>
-      {!c ? (
+      {!user ||
+      (!c &&
+        spaces.length > 0 &&
+        !new URLSearchParams(window.location.search).has("workspace")) ? (
+        <Welcome a={a} />
+      ) : !c ? (
         <Setup a={a} />
       ) : (
         <div className="shell">
@@ -274,37 +295,33 @@ function App() {
                 );
               })}
             </nav>
-            <button className="link mode" onClick={() => go(5)}>
-              <i className={"dot " + (a.live ? "green" : "")} />
-              {a.live ? "Sarvam Connected" : "Manual / Offline Mode"}
+            <button
+              className="icon"
+              aria-label="Search"
+              onClick={() => show("search")}
+            >
+              <Search />
+            </button>
+            <button className="link signout" onClick={a.logout}>
+              Sign out
             </button>
           </div>
           <main className="board">
-            <div className="row top">
-              <b>
-                {c.demo && c.name !== "Demo Workspace" ? "Demo · " : ""}
-                {c.name} {c.term}
-              </b>
-              <button className="search" onClick={() => show("search")}>
-                <Search />
-                Search <kbd>⌘ K</kbd>
-              </button>
-            </div>
-            <div className="row title">
-              <h1>
-                {pages[page]}
-                <span className="period">.</span>
-              </h1>
-              <div className="row actions">
-                {page === 0
-                  ? ["found", "lost", "item"].map(actions)
-                  : page <= 3
+            {page !== 0 && (
+              <div className="row title">
+                <h1>
+                  {pages[page]}
+                  <span className="period">.</span>
+                </h1>
+                <div className="row actions">
+                  {page <= 3
                     ? actions(["", "found", "lost", "item"][page])
                     : null}
+                </div>
               </div>
-            </div>
+            )}
             {page === 0 ? (
-              <Overview a={a} />
+              <Home a={{ ...a, overview: <Overview a={a} /> }} />
             ) : page <= 3 ? (
               <Collection
                 key={page + location}
@@ -317,6 +334,10 @@ function App() {
             ) : (
               <Setup a={a} edit />
             )}
+            <button className="link mode" onClick={() => go(5)}>
+              <i className={"dot " + (a.live ? "green" : "")} />
+              {a.live ? "Sarvam Connected" : "Manual / Offline Mode"}
+            </button>
           </main>
           {panel && (
             <Drawer
@@ -325,7 +346,9 @@ function App() {
               close={a.close}
               wide={["print", "batch"].includes(panel)}
             >
-              {panel === "search" ? (
+              {panel === "pickup" ? (
+                <Pickup a={a} />
+              ) : panel === "search" ? (
                 <div className="quick">
                   <input
                     placeholder="Search by name, tag ID or description"
@@ -362,8 +385,8 @@ function App() {
                     ))}
                   </div>
                 </div>
-              ) : panel === "detail" ? (
-                <Detail a={a} r={r} />
+              ) : panel === "detail" || panel === "return" ? (
+                <Detail a={{ ...a, returning: panel === "return" }} r={r} />
               ) : (
                 <Form
                   a={a}
@@ -587,86 +610,102 @@ function Collection({
           <button onClick={() => a.show("batch")}>Desk scan</button>
         </div>
       )}
-      <div className="filters">
-        <input placeholder="Search items, names or IDs" {...props("q")} />
-        {!people &&
-          ["location", "category", ...(page !== 3 ? ["status"] : [])].map(
-            (k) => (
-              <select key={k} aria-label={k} {...props(k)}>
-                <option value="">All · {k}</option>
-                {[
-                  ...new Set([
-                    ...all.map((x) => x[k]).filter(Boolean),
-                    ...(k === "status" && page === 1 ? ["Overdue"] : []),
-                  ]),
-                ].map((x) => (
-                  <option key={x}>{x}</option>
-                ))}
-              </select>
-            ),
-          )}
-        {page === 1 && (
-          <>
-            {["from", "to"].map((k) => (
-              <label key={k}>
-                {k}
-                <input type="date" {...props(k)} />
-              </label>
-            ))}
-          </>
-        )}
-        <button onClick={() => set({})}>Clear</button>
-        <button onClick={() => list(!table)}>{table ? "Grid" : "Table"}</button>
+      <div className="row">
+        <input
+          className="find"
+          placeholder="Search names, items or labels"
+          {...props("q")}
+        />
+        <button onClick={() => list(!table)}>
+          {table ? "Show photos" : "Show list"}
+        </button>
       </div>
-      {(kind === "found" || kind === "item") && (
-        <div className="row actions">
-          <button
-            className="small"
-            onClick={() =>
-              select(picked.length === rows.length ? [] : rows.map((x) => x.id))
-            }
-          >
-            {picked.length ? "Selected " + picked.length : "Select all"}
-          </button>
-          {page === 3 ? (
-            <button
-              disabled={!rows.length}
-              onClick={() =>
-                a.print(picked.length ? picked : rows.map((x) => x.id))
-              }
-            >
-              <Printer />
-              Print labels
-            </button>
-          ) : (
+      <details>
+        <summary>
+          Filters and group actions{" "}
+          {picked.length ? " · " + picked.length + " selected" : ""}
+        </summary>
+        <div className="filters">
+          {!people &&
+            ["location", "category", ...(page !== 3 ? ["status"] : [])].map(
+              (k) => (
+                <select key={k} aria-label={k} {...props(k)}>
+                  <option value="">All · {k}</option>
+                  {[
+                    ...new Set([
+                      ...all.map((x) => x[k]).filter(Boolean),
+                      ...(k === "status" && page === 1 ? ["Overdue"] : []),
+                    ]),
+                  ].map((x) => (
+                    <option key={x}>{x}</option>
+                  ))}
+                </select>
+              ),
+            )}
+          {page === 1 && (
             <>
-              {["On hold", "Archived", "Donated", "Unclaimed"].map((x) => (
-                <button
-                  className="small"
-                  disabled={!picked.length}
-                  key={x}
-                  onClick={() => status(x)}
-                >
-                  {x === "Unclaimed" ? "Reopen" : x}
-                </button>
+              {["from", "to"].map((k) => (
+                <label key={k}>
+                  {k}
+                  <input type="date" {...props(k)} />
+                </label>
               ))}
-              <button
-                className="small"
-                disabled={!rows.some(a.aging)}
-                onClick={() => {
-                  if (confirm("Archive overdue items in this view?"))
-                    status(
-                      "Archived",
-                      rows.filter(a.aging).map((r) => r.id),
-                    );
-                }}
-              >
-                Archive overdue
-              </button>
             </>
           )}
+          <button onClick={() => set({})}>Clear</button>
         </div>
-      )}
+        {(kind === "found" || kind === "item") && (
+          <div className="row actions">
+            <button
+              className="small"
+              onClick={() =>
+                select(
+                  picked.length === rows.length ? [] : rows.map((x) => x.id),
+                )
+              }
+            >
+              {picked.length ? "Selected " + picked.length : "Select all"}
+            </button>
+            {page === 3 ? (
+              <button
+                disabled={!rows.length}
+                onClick={() =>
+                  a.print(picked.length ? picked : rows.map((x) => x.id))
+                }
+              >
+                <Printer />
+                Print labels
+              </button>
+            ) : (
+              <>
+                {["On hold", "Archived", "Donated", "Unclaimed"].map((x) => (
+                  <button
+                    className="small"
+                    disabled={!picked.length}
+                    key={x}
+                    onClick={() => status(x)}
+                  >
+                    {x === "Unclaimed" ? "Reopen" : x}
+                  </button>
+                ))}
+                <button
+                  className="small"
+                  disabled={!rows.some(a.aging)}
+                  onClick={() => {
+                    if (confirm("Archive overdue items in this view?"))
+                      status(
+                        "Archived",
+                        rows.filter(a.aging).map((r) => r.id),
+                      );
+                  }}
+                >
+                  Archive overdue
+                </button>
+              </>
+            )}
+          </div>
+        )}
+      </details>
       {!rows.length && (
         <div className="empty">
           <p>No results. Clear filters or add a record.</p>

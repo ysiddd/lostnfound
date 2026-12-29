@@ -1,6 +1,6 @@
 # Foundry architecture
 
-FastAPI serves the Vite React build and JSON API. A workspace ID in the URL scopes each request, including file access, print tags and exports. SQLite WAL stores workspace configuration, records and binary media in workspaces.sqlite. Staff share one access boundary. Workspace selection is organizational separation, not per-user authorization.
+FastAPI serves the Vite React build and JSON API. A workspace ID in the URL scopes each request, including file access, print tags and exports. SQLite WAL stores workspace configuration, records and binary media in workspaces.sqlite. Staff share one access boundary. The welcome form starts an eight-hour session using an opaque HttpOnly cookie and a server-side name. Sessions expire on restart or sign-out. When STAFF_PASSWORD is set, protected API routes require a valid session. Without it, local API access stays open and the name only personalizes the interface and receipts. Render requires the shared password. Workspace selection is organizational separation, not per-user authorization.
 
 ## Intake and retrieval
 

@@ -5,6 +5,7 @@ import json
 import os
 import secrets
 import sqlite3
+import time
 from contextlib import asynccontextmanager
 
 import qrcode
@@ -25,22 +26,74 @@ async def lifespan(app):
 app = FastAPI(title="Foundry", lifespan=lifespan)
 
 
+sessions = {}
+
+
+def current(request):
+    token = request.cookies.get("foundry", "")
+    entry = sessions.get(token)
+    if entry and entry[1] > time.time():
+        return entry[0]
+    return ""
+
+
+@app.get("/api/session")
+def session(request: Request):
+    return dict(name=current(request), locked=bool(os.getenv("STAFF_PASSWORD")))
+
+
+@app.post("/api/login")
+def login(body: dict, request: Request, response: Response):
+    password = os.getenv("STAFF_PASSWORD")
+    if password and not secrets.compare_digest(
+        str(body.get("password", "")).encode(), password.encode()
+    ):
+        raise ValueError("That staff password did not work. Check it and try again.")
+    name = str(body.get("name", "")).strip()[:64]
+    if not name:
+        raise ValueError("Enter your name to continue.")
+    for key, (_, expires) in list(sessions.items()):
+        if expires < time.time():
+            sessions.pop(key, None)
+    sessions.pop(request.cookies.get("foundry", ""), None)
+    token = secrets.token_urlsafe(32)
+    sessions[token] = (name, time.time() + 28800)
+    response.set_cookie(
+        "foundry",
+        token,
+        httponly=True,
+        secure=request.url.scheme == "https" or bool(os.getenv("RENDER")),
+        samesite="lax",
+        max_age=28800,
+    )
+    return dict(name=name, locked=bool(password))
+
+
+@app.post("/api/logout")
+def logout(request: Request, response: Response):
+    sessions.pop(request.cookies.get("foundry", ""), None)
+    response.delete_cookie("foundry")
+    return True
+
+
 @app.middleware("http")
 async def protect(request: Request, call_next):
     if request.url.path == "/health" and request.method == "GET":
         return await call_next(request)
     password = os.getenv("STAFF_PASSWORD")
-    if password:
-        expected = "Basic " + base64.b64encode(("staff:" + password).encode()).decode()
-        if not secrets.compare_digest(
-            request.headers.get("authorization", "").encode(), expected.encode()
-        ):
-            return Response(
-                status_code=401,
-                headers={"WWW-Authenticate": 'Basic realm="Foundry"'},
-            )
-    elif os.getenv("RENDER"):
+    path = request.url.path
+    if not password and os.getenv("RENDER"):
         return Response("Set STAFF_PASSWORD in Render.", status_code=503)
+    public = path in (
+        "/",
+        "/mark.svg",
+        "/belongings.svg",
+        "/api/login",
+        "/api/session",
+        "/api/logout",
+    ) or path.startswith(("/assets/", "/examples/"))
+    if password and not public and not current(request):
+        return JSONResponse({"detail": "Please sign in again."}, 401)
     if (
         request.method not in ("GET", "HEAD")
         and request.headers.get("sec-fetch-site") == "cross-site"

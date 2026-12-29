@@ -236,3 +236,19 @@ def test_bulk_and_late_match(web):
     )
     assert web.post(u + "status", json={"ids": ids, "status": "Donated"}).is_success
     assert len(web.get(u + "search?status=Donated").json()) == 2
+
+
+def test_staff_session(web, monkeypatch):
+    monkeypatch.setenv("STAFF_PASSWORD", "fixture")
+    assert web.get("/api/workspaces").status_code == 401
+    assert (
+        web.post("/api/login", json=dict(name="Teacher", password="wrong")).status_code
+        == 422
+    )
+    assert web.post(
+        "/api/login", json=dict(name="Teacher", password="fixture")
+    ).is_success
+    assert web.get("/api/session").json()["name"] == "Teacher"
+    assert web.get("/api/workspaces").is_success
+    web.post("/api/logout")
+    assert web.get("/api/workspaces").status_code == 401

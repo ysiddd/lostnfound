@@ -4,13 +4,15 @@ A shared desk for schools, individual teachers, families, libraries, clubs and a
 
 [Setup screen](demo/setup.png) · [Phone preview](demo/phone.png) · [Architecture](ARCHITECTURE.md) · [Render blueprint](render.yaml)
 
-![Demo workspace showing open cases, location counts and recent activity](demo/desk.png)
+![Teacher home with four daily tasks and a pickup list](demo/desk.png)
 
 ## Set up in under a minute
 
-1. Choose **Full school**, **Single classroom**, **Homeschool & family** or **Library, club or academy**.
-2. Enter a name, then choose **Skip remaining steps**. Or adjust locations, categories and storage bins, paste names or import a CSV, and optionally connect Sarvam.
-3. Choose **Log Found Item**. A title is enough. Add a photo, found location, storage bin and notes when available.
+1. Enter your name and, if prompted, the shared staff password. Choose an existing workspace or create one.
+2. For a new workspace, choose a type such as **Single classroom**, enter a name and select **Create workspace**. You can customize locations, people and AI later in Settings.
+3. Choose **I found something**, enter an item name and optionally add a photo. Pick where you found it and where you put it. Review the details, save, then check for matches or choose **Done**.
+4. For a missing item, choose **Someone lost something**. To prepare a QR label, choose **Register a belonging**.
+5. When someone comes to collect an item, select **Return an item**, find it, verify ownership and confirm the collector. Copy or print the receipt. Sign out before leaving a shared device.
 
 **Try Demo Workspace** opens fictional examples separately. Use the workspace dropdown to create or switch spaces. Settings lets you change terminology, badge colour, currency, language and overdue days. Reset deletes only the active workspace, including its files. Export a backup first.
 
@@ -35,11 +37,11 @@ Open [Foundry](http://127.0.0.1:8030) or [OpenAPI](http://127.0.0.1:8030/docs). 
 
 ## Demo walkthrough
 
-- In the demo, open the blue bottle on hold. Check **green tape** as the fictional private answer. Enter the collector and verifier, return it, then print or copy the receipt. Reopening preserves the original handover in history.
-- Open Lost Reports and review the suggested lunch box. Use **Put on Hold** on a find to link a registered belonging or an open report. Suggestions alone never release an item.
-- Search for `LF-1042` with **/** or **Cmd/Ctrl + K**. Print selected tags from Registry. A phone scanning a tag needs access to the host used when printing.
-- Try **Registry → Desk scan**. Adjust the six initial boxes, add or remove boxes and name each object. Connected workspaces can detect boxes automatically.
-- In **Registry → Add people**, paste names or use the CSV template with headers `name,group,contact,language`. Only name is required. Use short language codes such as `hi` or `mr`.
+- In the demo, choose **Return an item** and open the blue bottle on hold. Check **green tape** as the fictional private answer. Enter the collector and verifier, return it, then print or copy the receipt. Reopening preserves the original handover in history.
+- Open Lost Reports and review the suggested lunch box. Expand **Link a report or change status** and use **Put on Hold** on a find to link a registered belonging or an open report. Suggestions alone never release an item.
+- Search for `LF-1042` with **/** or **Cmd/Ctrl + K**. Print selected tags from Belongings. A phone scanning a tag needs access to the host used when printing.
+- Try **Belongings → Desk scan**. Adjust the six initial boxes, add or remove boxes and name each object. Connected workspaces can detect boxes automatically.
+- In **Belongings → Add people**, paste names or use the CSV template with headers `name,group,contact,language`. Only name is required. Use short language codes such as `hi` or `mr`.
 - Prepare a pickup note in Messages. Copy it into WhatsApp or SMS, attach the WAV separately and mark it sent after sending. Delivery is manual.
 
 ## Optional Sarvam AI
@@ -62,13 +64,13 @@ The language picker includes English, Hindi, Marathi, Kannada, Tamil, Telugu, Be
 | Variable | Use |
 |---|---|
 | SARVAM_API_KEY | Optional server key. Keep it in an ignored .env file or the host secret store. |
-| STAFF_PASSWORD | HTTP Basic password for username `staff`. Required on Render. Set before exposing any instance beyond localhost. |
+| STAFF_PASSWORD | Shared staff password on the welcome screen. Without it the local name prompt is for display and receipts only. Required on Render. Set before exposing any instance beyond localhost. |
 | DATA_DIR | Defaults to `data/`. Docker uses `/app/data`. |
 | PORT | Docker listener, default 8000. Set the native Uvicorn port on the command line. |
 
 For Render, create a Blueprint from this repository, review the paid Starter service and disk in [render.yaml](render.yaml), and set secrets privately. For other Docker hosts mount persistent writable storage at `/app/data`, use HTTPS and one process, and check `/health`. The Docker service is configured for a non-root user. Verify disk permissions before accepting records.
 
-**Scope** — Workspaces organize records for one trusted staff group. Everyone with server access can switch between them. Deploy separate instances for unrelated organizations. Staff can reveal private details and export backups. Protect files accordingly. JSON restore creates a separate workspace with new QR URLs. Reprint tags after restore. The previous school prototype's database is left untouched and is not imported automatically.
+**Scope** — Workspaces organize records for one trusted staff group. Everyone signed in can switch between them. Deploy separate instances for unrelated organizations. Staff can reveal private details and export backups. Protect files accordingly. JSON restore creates a separate workspace with new QR URLs. Reprint tags after restore. The previous school prototype's database is left untouched and is not imported automatically.
 
 ## Checks
 
